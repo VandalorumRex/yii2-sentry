@@ -69,7 +69,7 @@ class HttpClientCollector extends BaseCollector
      */
     protected function startRequestTimer(Request $request): void
     {
-        $hash = spl_object_hash($request);
+        $hash = spl_object_id($request);
         $this->requestTimes[$hash] = microtime(true);
 
         $url = $this->getRequestUrl($request);
@@ -107,7 +107,7 @@ class HttpClientCollector extends BaseCollector
      */
     protected function endRequestTimer(Request $request, $response = null)
     {
-        $hash = spl_object_hash($request);
+        $hash = spl_object_id($request);
 
         if (!isset($this->requestTimes[$hash])) {
             return;
