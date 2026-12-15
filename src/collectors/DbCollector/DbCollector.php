@@ -122,7 +122,7 @@ class DbCollector extends BaseCollector
             );
 
             if ($transactionSpan) {
-                $connectionHash = spl_object_hash($event->sender);
+                $connectionHash = spl_object_id($event->sender);
                 // Save the transaction span for later use
                 $this->activeSpans['transaction_' . $connectionHash] = $transactionSpan;
             }
@@ -134,7 +134,7 @@ class DbCollector extends BaseCollector
         });
 
         Event::on(Connection::class, Connection::EVENT_COMMIT_TRANSACTION, function ($event) {
-            $connectionHash = spl_object_hash($event->sender);
+            $connectionHash = spl_object_id($event->sender);
             $spanKey = 'transaction_' . $connectionHash;
 
             if (isset($this->activeSpans[$spanKey])) {
@@ -154,7 +154,7 @@ class DbCollector extends BaseCollector
         });
 
         Event::on(Connection::class, Connection::EVENT_ROLLBACK_TRANSACTION, function ($event) {
-            $connectionHash = spl_object_hash($event->sender);
+            $connectionHash = spl_object_id($event->sender);
             $spanKey = 'transaction_' . $connectionHash;
 
             if (isset($this->activeSpans[$spanKey])) {
@@ -216,10 +216,10 @@ class DbCollector extends BaseCollector
         // Pop the most recent unique token from the stack for this connection token (LIFO)
         $uniqueToken = null;
         $stackKey = 'connection_' . $token;
-        
+
         if (isset($this->tokenStacks[$stackKey]) && !empty($this->tokenStacks[$stackKey])) {
             $uniqueToken = array_pop($this->tokenStacks[$stackKey]);
-            
+
             // Clean up empty stacks
             if (empty($this->tokenStacks[$stackKey])) {
                 unset($this->tokenStacks[$stackKey]);
@@ -237,7 +237,7 @@ class DbCollector extends BaseCollector
             $stackInfo = isset($this->tokenStacks[$stackKey]) ? 'stack exists with ' . count($this->tokenStacks[$stackKey]) . ' items' : 'no stack';
             $spanExists = isset($this->activeSpans[$uniqueToken]) ? 'yes' : 'no';
             $infoExists = isset($this->queryStartInfo[$uniqueToken]) ? 'yes' : 'no';
-            
+
             Yii::error(
                 "Cannot find connection span for finish by token. " .
                 "Token: {$token} | " .
@@ -333,10 +333,10 @@ class DbCollector extends BaseCollector
     {
         // Pop the most recent unique token from the stack for this original token (LIFO)
         $uniqueToken = null;
-        
+
         if (isset($this->tokenStacks[$token]) && !empty($this->tokenStacks[$token])) {
             $uniqueToken = array_pop($this->tokenStacks[$token]);
-            
+
             // Clean up empty stacks
             if (empty($this->tokenStacks[$token])) {
                 unset($this->tokenStacks[$token]);
@@ -354,7 +354,7 @@ class DbCollector extends BaseCollector
             $stackInfo = isset($this->tokenStacks[$token]) ? 'stack exists with ' . count($this->tokenStacks[$token]) . ' items' : 'no stack';
             $spanExists = isset($this->activeSpans[$uniqueToken]) ? 'yes' : 'no';
             $infoExists = isset($this->queryStartInfo[$uniqueToken]) ? 'yes' : 'no';
-            
+
             Yii::error(
                 "Cannot find span for finish by token. " .
                 "Token: " . substr($token, 0, 100) . "... | " .
