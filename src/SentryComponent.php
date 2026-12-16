@@ -105,6 +105,10 @@ class SentryComponent extends Component implements BootstrapInterface
         }
 
         foreach ($collectorConfig as $config) {
+            if (!is_array($config)) {
+                continue;
+            }
+            /** @var array<string, mixed> $config */
             $this->initCollector($config);
         }
 
@@ -158,8 +162,13 @@ class SentryComponent extends Component implements BootstrapInterface
      */
     public function initCollector(array $config): void
     {
-        // @phpstan-ignore argument.templateType (Yii2 createObject template is not resolvable from array config)
-        $collector = Yii::createObject($config);
+        $class = $config['class'] ?? null;
+        if (!is_string($class) || $class === '') {
+            throw new \InvalidArgumentException('Collector config must contain a class string.');
+        }
+
+        /** @var class-string<mixed> $class */
+        $collector = Yii::createObject($class, array_diff_key($config, ['class' => true]));
         if (!$collector instanceof CollectorInterface) {
             throw new \InvalidArgumentException('Collector must implement ' . CollectorInterface::class);
         }
@@ -388,8 +397,12 @@ class SentryComponent extends Component implements BootstrapInterface
 
             // Try to find the main package
             foreach ($packages as $package) {
+                if (!is_array($package)) {
+                    continue;
+                }
                 if ($appId !== null && isset($package['name']) && $package['name'] === $appId) {
-                    return isset($package['version']) && is_string($package['version']) ? $package['version'] : null;
+                    $version = $package['version'] ?? null;
+                    return is_string($version) ? $version : null;
                 }
             }
         }
@@ -435,9 +448,11 @@ class SentryComponent extends Component implements BootstrapInterface
             if ($config === false) {
                 unset($merged[$key]); // Disable collector
             } elseif (is_array($config) && array_key_exists($key, $merged)) {
+                $base = $merged[$key];
+                $baseConfig = is_array($base) ? $base : [];
                 // Use Yii2's ArrayHelper to merge configurations
                 // This automatically handles ReplaceArrayValue and UnsetArrayValue objects
-                $merged[$key] = ArrayHelper::merge($merged[$key], $config);
+                $merged[$key] = ArrayHelper::merge($baseConfig, $config);
             } elseif (!isset($merged[$key])) {
                 $merged[$key] = $config; // Add custom collector
             }

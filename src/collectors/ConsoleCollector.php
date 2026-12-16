@@ -70,10 +70,10 @@ class ConsoleCollector extends BaseCollector
         $scope->setTag('type', 'console');
 
         if ($this->commandData) {
-            if (isset($this->commandData['command'])) {
+            if (isset($this->commandData['command']) && is_string($this->commandData['command'])) {
                 $scope->setTag('console.command', $this->commandData['command']);
             }
-            if (isset($this->commandData['action'])) {
+            if (isset($this->commandData['action']) && is_string($this->commandData['action'])) {
                 $scope->setTag('console.action', $this->commandData['action']);
             }
         }
@@ -138,7 +138,13 @@ class ConsoleCollector extends BaseCollector
             $this->transaction->setName($commandName);
 
             $request = Yii::$app !== null ? Yii::$app->request : null;
-            $params = $request instanceof \yii\console\Request ? $request->getParams() : [];
+            $rawParams = $request instanceof \yii\console\Request ? $request->getParams() : [];
+            $params = [];
+            foreach ($rawParams as $key => $value) {
+                if (is_string($key) || is_int($key)) {
+                    $params[(string) $key] = $value;
+                }
+            }
 
             $this->commandData = [
                 'command' => $controller->id,

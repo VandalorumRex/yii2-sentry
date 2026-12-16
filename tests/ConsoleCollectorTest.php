@@ -23,7 +23,7 @@ final class ConsoleCollectorTest extends TestCase
 
     private TestableConsoleCollector $collector;
 
-    /** @var mixed */
+    /** @var \yii\console\Application|\yii\web\Application|null */
     private $originalApp;
 
     protected function setUp(): void
@@ -225,9 +225,11 @@ final class ConsoleCollectorTest extends TestCase
         self::assertArrayHasKey('memory_peak', $data);
         self::assertArrayHasKey('processing_time', $data);
         self::assertArrayHasKey('performance', $data);
-        self::assertSame('test', $data['command_final']['command'] ?? null);
-        self::assertSame('index', $data['command_final']['action'] ?? null);
-        self::assertArrayHasKey('duration', $data['command_final']);
+        $commandFinal = $data['command_final'];
+        self::assertIsArray($commandFinal);
+        self::assertSame('test', $commandFinal['command'] ?? null);
+        self::assertSame('index', $commandFinal['action'] ?? null);
+        self::assertArrayHasKey('duration', $commandFinal);
 
         self::assertCount(1, $this->sentry->breadcrumbs);
         $breadcrumb = $this->sentry->breadcrumbs[0];

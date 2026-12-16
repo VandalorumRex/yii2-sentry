@@ -73,8 +73,10 @@ final class SentryComponentTest extends TestCase
 
         $config = $component->prepareCollectorsConfigForTest();
 
-        self::assertFalse($config[CollectorsEnum::REQUEST_COLLECTOR]['captureUser']);
-        self::assertSame([404], $config[CollectorsEnum::REQUEST_COLLECTOR]['excludeStatusCodes']);
+        $requestConfig = $config[CollectorsEnum::REQUEST_COLLECTOR];
+        self::assertIsArray($requestConfig);
+        self::assertFalse($requestConfig['captureUser'] ?? null);
+        self::assertSame([404], $requestConfig['excludeStatusCodes'] ?? null);
     }
 
     public function testCheckShouldSampleAlwaysTrueAt100Percent(): void
