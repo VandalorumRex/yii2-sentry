@@ -139,7 +139,7 @@ class ConsoleCollector extends BaseCollector
 
             $request = Yii::$app !== null ? Yii::$app->request : null;
             $rawParams = $request instanceof \yii\console\Request ? $request->getParams() : [];
-            $params = $this->normalizeParams(is_array($rawParams) ? $rawParams : []);
+            $params = $this->normalizeParams($rawParams);
 
             $this->commandData = [
                 'command' => $controller->id,
