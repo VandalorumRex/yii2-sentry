@@ -139,12 +139,7 @@ class ConsoleCollector extends BaseCollector
 
             $request = Yii::$app !== null ? Yii::$app->request : null;
             $rawParams = $request instanceof \yii\console\Request ? $request->getParams() : [];
-            $params = [];
-            foreach ($rawParams as $key => $value) {
-                if (is_string($key) || is_int($key)) {
-                    $params[(string) $key] = $value;
-                }
-            }
+            $params = $this->normalizeParams(is_array($rawParams) ? $rawParams : []);
 
             $this->commandData = [
                 'command' => $controller->id,
@@ -260,13 +255,27 @@ class ConsoleCollector extends BaseCollector
             ) {
                 $sanitized[$key] = '[HIDDEN]';
             } elseif (is_array($value)) {
-                $sanitized[$key] = $this->sanitizeParams($value);
+                $sanitized[$key] = $this->sanitizeParams($this->normalizeParams($value));
             } else {
                 $sanitized[$key] = $value;
             }
         }
 
         return $sanitized;
+    }
+
+    /**
+     * @param array<mixed, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function normalizeParams(array $params): array
+    {
+        $normalized = [];
+        foreach ($params as $key => $value) {
+            $normalized[(string) $key] = $value;
+        }
+
+        return $normalized;
     }
 
     /**
