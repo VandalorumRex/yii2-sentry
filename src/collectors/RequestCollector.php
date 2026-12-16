@@ -10,6 +10,7 @@ use Sentry\Tracing\SpanStatus;
 use Sentry\Tracing\Transaction;
 use Sentry\Tracing\TransactionContext;
 use Yii;
+use yii\base\ActionEvent;
 use yii\base\Event;
 use yii\web\Application;
 use yii\web\Controller;
@@ -25,7 +26,7 @@ class RequestCollector extends BaseCollector
     public bool $captureUser = true;
 
     /**
-     * @var array HTTP status codes to exclude from performance monitoring
+     * @var int[] HTTP status codes to exclude from performance monitoring
      */
     public array $excludeStatusCodes = [404];
 
@@ -35,12 +36,12 @@ class RequestCollector extends BaseCollector
     private $requestStartTime;
 
     /**
-     * @var array Request data to be sent to Sentry
+     * @var array<string, mixed> Request data to be sent to Sentry
      */
     private $requestData = [];
 
     /**
-     * @var \Sentry\Tracing\Transaction Transaction for this request
+     * @var Transaction|null Transaction for this request
      */
     private $transaction;
 
@@ -72,11 +73,11 @@ class RequestCollector extends BaseCollector
             $this->collectRequestData();
         });
 
-        Event::on(Controller::class, Controller::EVENT_BEFORE_ACTION, function ($event) {
+        Event::on(Controller::class, Controller::EVENT_BEFORE_ACTION, function (ActionEvent $event): void {
             $this->collectActionData($event);
         });
 
-        Event::on(Response::class, Response::EVENT_AFTER_PREPARE, function ($event) {
+        Event::on(Response::class, Response::EVENT_AFTER_PREPARE, function (Event $event): void {
             $this->collectResponseData($event);
         });
 
@@ -89,7 +90,13 @@ class RequestCollector extends BaseCollector
 
     public function setTags(Scope $scope): void
     {
-        $request = Yii::$app->getRequest();
+        $app = Yii::$app;
+
+        if (!$app instanceof Application) {
+            return;
+        }
+
+        $request = $app->getRequest();
 
         if ($request->getUrl()) {
             $scope->setTag('url', $request->getUrl());
@@ -111,13 +118,19 @@ class RequestCollector extends BaseCollector
      */
     protected function startRequestTransaction(): ?Transaction
     {
+        $app = Yii::$app;
+
+        if (!$app instanceof Application) {
+            return null;
+        }
+
         try {
-            $request = Yii::$app->getRequest();
+            $request = $app->getRequest();
 
             $context = new TransactionContext();
 
-            if (Yii::$app->requestedRoute) {
-                $name = Yii::$app->requestedRoute;
+            if ($app->requestedRoute) {
+                $name = $app->requestedRoute;
             } else {
                 $name = $request->getMethod() . ' ' . $request->getPathInfo();
             }
@@ -131,15 +144,10 @@ class RequestCollector extends BaseCollector
 
             $transaction = SentrySdk::getCurrentHub()->startTransaction($context);
 
-            if (!$transaction) {
-                Yii::error('Failed to start transaction for HTTP request', __METHOD__);
-                return null;
-            }
-
             $transaction->setData([
                 'url' => $request->getAbsoluteUrl(),
                 'method' => $request->getMethod(),
-                'route' => Yii::$app->requestedRoute,
+                'route' => $app->requestedRoute,
                 'ajax' => $request->getIsAjax() ? 'yes' : 'no',
                 'pjax' => $request->getIsPjax() ? 'yes' : 'no',
             ]);
@@ -158,16 +166,22 @@ class RequestCollector extends BaseCollector
         }
     }
 
-    protected function setUserContext()
+    protected function setUserContext(): void
     {
-        if (!Yii::$app->has('user') || Yii::$app->user->isGuest) {
+        $app = Yii::$app;
+
+        if (!$app instanceof Application || !$app->has('user')) {
             return;
         }
 
-        $identity = Yii::$app->user->identity;
+        $user = $app->get('user');
+
+        if (!$user instanceof User || $user->isGuest || $user->identity === null) {
+            return;
+        }
 
         $userData = [
-            'id' => $identity->getId(),
+            'id' => $user->identity->getId(),
         ];
 
         SentrySdk::getCurrentHub()->configureScope(function (Scope $scope) use ($userData) {
@@ -178,9 +192,20 @@ class RequestCollector extends BaseCollector
     /**
      * Collects information about the current request
      */
-    protected function collectRequestData()
+    protected function collectRequestData(): void
     {
-        $request = Yii::$app->getRequest();
+        $app = Yii::$app;
+
+        if (!$app instanceof Application) {
+            return;
+        }
+
+        $request = $app->getRequest();
+        $bodyParams = $request->getBodyParams();
+
+        if (is_object($bodyParams)) {
+            $bodyParams = get_object_vars($bodyParams);
+        }
 
         $this->requestData = [
             'url' => $request->getAbsoluteUrl(),
@@ -189,7 +214,7 @@ class RequestCollector extends BaseCollector
             'is_pjax' => $request->getIsPjax(),
             'headers' => $this->sanitizeHeaders($request->getHeaders()->toArray()),
             'query_params' => $this->sanitizeData($request->getQueryParams()),
-            'body_params' => $this->sanitizeData($request->getBodyParams()),
+            'body_params' => $this->sanitizeData($bodyParams),
             'time' => $this->requestStartTime,
         ];
 
@@ -225,14 +250,14 @@ class RequestCollector extends BaseCollector
     /**
      * Collects information about the current controller action
      *
-     * @param Event $event The event
+     * @param ActionEvent $event The event
      */
-    protected function collectActionData($event)
+    protected function collectActionData(ActionEvent $event): void
     {
         $controller = $event->sender;
         $action = $event->action;
 
-        if (!$controller || !$action) {
+        if (!$controller instanceof Controller) {
             return;
         }
 
@@ -271,12 +296,11 @@ class RequestCollector extends BaseCollector
      *
      * @param Event $event The event
      */
-    protected function collectResponseData($event)
+    protected function collectResponseData(Event $event): void
     {
-        /** @var Response $response */
         $response = $event->sender;
 
-        if (!$response) {
+        if (!$response instanceof Response) {
             return;
         }
 
@@ -329,7 +353,7 @@ class RequestCollector extends BaseCollector
     /**
      * Finishes the request tracking and records the request duration
      */
-    protected function finishRequestTracking()
+    protected function finishRequestTracking(): void
     {
         $duration = microtime(true) - $this->requestStartTime;
         $this->requestData['duration'] = round($duration * 1000, 2); // Convert to milliseconds
@@ -371,8 +395,8 @@ class RequestCollector extends BaseCollector
     /**
      * Sanitizes headers to remove sensitive information
      *
-     * @param array $headers The HTTP headers
-     * @return array
+     * @param array<array-key, mixed> $headers The HTTP headers
+     * @return array<array-key, mixed>
      */
     protected function sanitizeHeaders($headers)
     {
@@ -399,7 +423,10 @@ class RequestCollector extends BaseCollector
                 strpos($lowerName, 'secret') !== false ||
                 strpos($lowerName, 'password') !== false ||
                 strpos($lowerName, 'token') !== false ||
-                strpos($lowerName, 'auth') !== false
+                strpos($lowerName, 'auth') !== false ||
+                strpos($lowerName, 'api-key') !== false ||
+                strpos($lowerName, 'api_key') !== false ||
+                strpos($lowerName, 'apikey') !== false
             ) {
                 $sanitized[$name] = '[HIDDEN]';
             } else {
@@ -413,8 +440,8 @@ class RequestCollector extends BaseCollector
     /**
      * Sanitizes data to remove sensitive information
      *
-     * @param array $data The data to sanitize
-     * @return array
+     * @param array<array-key, mixed> $data The data to sanitize
+     * @return array<array-key, mixed>
      */
     protected function sanitizeData($data)
     {
@@ -475,8 +502,10 @@ class RequestCollector extends BaseCollector
         $units = ['B', 'KB', 'MB', 'GB', 'TB'];
 
         $bytes = max($bytes, 0);
-        $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
-        $pow = min($pow, count($units) - 1);
+        $pow = (int) min(
+            floor(($bytes ? log($bytes) : 0) / log(1024)),
+            count($units) - 1
+        );
 
         $bytes /= pow(1024, $pow);
 

@@ -13,3 +13,4 @@ require_once __DIR__ . '/Support/RecordingTransport.php';
 require_once __DIR__ . '/Support/TestableDbCollector.php';
 require_once __DIR__ . '/Support/TestableHttpClientCollector.php';
 require_once __DIR__ . '/Support/TestableLogTarget.php';
+require_once __DIR__ . '/Support/TestableRequestCollector.php';
