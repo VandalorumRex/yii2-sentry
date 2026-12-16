@@ -320,4 +320,3 @@ final class ConsoleCollectorTest extends TestCase
         return $tags;
     }
 }
-
