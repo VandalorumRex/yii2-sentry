@@ -98,11 +98,6 @@ class ConsoleCollector extends BaseCollector
 
             $transaction = SentrySdk::getCurrentHub()->startTransaction($context);
 
-            if (!$transaction) {
-                Yii::error('Failed to start generic console transaction', $this->logCategory);
-                return null;
-            }
-
             // Make transaction active immediately so early DB queries can attach
             SentrySdk::getCurrentHub()->configureScope(function (Scope $scope) use ($transaction) {
                 $scope->setSpan($transaction);
@@ -132,7 +127,7 @@ class ConsoleCollector extends BaseCollector
             $controller = $event->sender;
             $action = $event->action;
 
-            if (!$controller || !$action) {
+            if (!$controller instanceof Controller) {
                 return;
             }
 
