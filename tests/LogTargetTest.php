@@ -93,6 +93,155 @@ final class LogTargetTest extends TestCase
         );
     }
 
+    public function testExportMessageSkipsExcludedCategory(): void
+    {
+        $target = $this->createLogTarget();
+        $target->setExceptForTest(['yii\web\HttpException']);
+
+        $target->exportMessageForTest([
+            'Not found',
+            \yii\log\Logger::LEVEL_ERROR,
+            'yii\web\HttpException:404',
+            microtime(true),
+            [],
+        ]);
+
+        self::assertCount(0, $this->transport->events);
+    }
+
+    public function testExportMessageSkipsMessageMatchingExcludedPattern(): void
+    {
+        $target = $this->createLogTarget();
+        $target->setExceptMessagesForTest(['/secret/i' => true]);
+
+        $target->exportMessageForTest([
+            'This contains a SECRET value',
+            \yii\log\Logger::LEVEL_WARNING,
+            'application',
+            microtime(true),
+            [],
+        ]);
+
+        self::assertCount(0, $this->transport->events);
+    }
+
+    public function testExportMessageIgnoresDisabledExcludedPattern(): void
+    {
+        $target = $this->createLogTarget();
+        $target->setExceptMessagesForTest(['/secret/i' => false]);
+
+        $target->exportMessageForTest([
+            'This contains a secret value',
+            \yii\log\Logger::LEVEL_WARNING,
+            'application',
+            microtime(true),
+            [],
+        ]);
+
+        self::assertCount(1, $this->transport->events);
+    }
+
+    public function testExportMessageCapturesThrowableAsException(): void
+    {
+        $exception = new \RuntimeException('Boom');
+
+        $this->createLogTarget()->exportMessageForTest([
+            $exception,
+            \yii\log\Logger::LEVEL_ERROR,
+            'application',
+            microtime(true),
+            [],
+        ]);
+
+        self::assertCount(1, $this->transport->events);
+
+        $event = $this->transport->events[0];
+
+        self::assertSame('Boom', $event->getExceptions()[0]->getValue());
+        self::assertSame(Severity::ERROR, (string) $event->getLevel());
+        self::assertSame('application', $event->getTags()['logger']);
+    }
+
+    public function testExportMessageConvertsArrayPayloadToString(): void
+    {
+        $this->createLogTarget()->exportMessageForTest([
+            ['foo' => 'bar'],
+            \yii\log\Logger::LEVEL_INFO,
+            'application',
+            microtime(true),
+            [],
+        ]);
+
+        self::assertCount(1, $this->transport->events);
+        self::assertStringContainsString('[foo] => bar', (string) $this->transport->events[0]->getMessage());
+    }
+
+    public function testExportMessageAddsFormattedTracesToExtra(): void
+    {
+        $this->createLogTarget()->exportMessageForTest([
+            'Something happened',
+            \yii\log\Logger::LEVEL_INFO,
+            'application',
+            microtime(true),
+            [
+                ['file' => '/app/file.php', 'line' => 12, 'function' => 'run', 'class' => 'App'],
+            ],
+        ]);
+
+        self::assertCount(1, $this->transport->events);
+
+        $traces = $this->transport->events[0]->getExtra()['traces'];
+
+        self::assertSame([
+            ['file' => '/app/file.php', 'line' => 12, 'function' => 'run', 'class' => 'App'],
+        ], $traces);
+    }
+
+    public function testIsMessageExcludedMatchesThrowableMessage(): void
+    {
+        $target = $this->createLogTarget();
+        $target->setExceptMessagesForTest(['/not found/i' => true]);
+
+        self::assertTrue($target->isMessageExcludedForTest(new \RuntimeException('Page not found')));
+    }
+
+    public function testIsMessageExcludedConvertsNonStringValues(): void
+    {
+        $target = $this->createLogTarget();
+        $target->setExceptMessagesForTest(['/needle/' => true]);
+
+        self::assertTrue($target->isMessageExcludedForTest(['key' => 'needle']));
+        self::assertFalse($target->isMessageExcludedForTest(['key' => 'haystack']));
+    }
+
+    public function testGetLevelNameMapsYiiLevels(): void
+    {
+        $target = $this->createLogTarget();
+
+        self::assertSame(Severity::ERROR, (string) $target->getLevelNameForTest(\yii\log\Logger::LEVEL_ERROR));
+        self::assertSame(Severity::WARNING, (string) $target->getLevelNameForTest(\yii\log\Logger::LEVEL_WARNING));
+        self::assertSame(Severity::INFO, (string) $target->getLevelNameForTest(\yii\log\Logger::LEVEL_INFO));
+        self::assertSame(Severity::DEBUG, (string) $target->getLevelNameForTest(\yii\log\Logger::LEVEL_TRACE));
+    }
+
+    public function testGetLevelNameFallsBackToInfoForUnknownLevel(): void
+    {
+        self::assertSame(Severity::INFO, (string) $this->createLogTarget()->getLevelNameForTest(4242));
+    }
+
+    public function testFormatTracesNormalizesMissingFields(): void
+    {
+        $formatted = $this->createLogTarget()->formatTracesForTest([
+            ['file' => '/app/file.php', 'line' => 7, 'function' => 'run', 'class' => 'App'],
+            ['function' => 'global'],
+        ]);
+
+        self::assertSame([
+            ['file' => '/app/file.php', 'line' => 7, 'function' => 'run', 'class' => 'App'],
+            ['file' => 'unknown', 'line' => 0, 'function' => 'global', 'class' => null],
+        ], $formatted);
+    }
+
     private function createLogTarget(): TestableLogTarget
     {
         return new TestableLogTarget();
