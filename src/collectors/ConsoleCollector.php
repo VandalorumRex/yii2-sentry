@@ -10,6 +10,7 @@ use Sentry\Tracing\SpanStatus;
 use Sentry\Tracing\Transaction;
 use Sentry\Tracing\TransactionContext;
 use Yii;
+use yii\base\ActionEvent;
 use yii\base\Event;
 use yii\console\Application;
 use yii\console\Controller;
@@ -26,12 +27,12 @@ class ConsoleCollector extends BaseCollector
     private $commandStartTime;
 
     /**
-     * @var array Command data to be sent to Sentry
+     * @var array<string, mixed> Command data to be sent to Sentry
      */
     private $commandData = [];
 
     /**
-     * @var \Sentry\Tracing\Transaction Transaction for this command
+     * @var \Sentry\Tracing\Transaction|null Transaction for this command
      */
     private $transaction;
 
@@ -53,7 +54,7 @@ class ConsoleCollector extends BaseCollector
         $this->transaction = $this->startGenericTransaction();
 
         // Update transaction with specific command details when available
-        Event::on(Controller::class, Controller::EVENT_BEFORE_ACTION, function ($event) {
+        Event::on(Controller::class, Controller::EVENT_BEFORE_ACTION, function (ActionEvent $event) {
             $this->updateTransactionWithCommandInfo($event);
         });
 
@@ -119,7 +120,7 @@ class ConsoleCollector extends BaseCollector
     /**
      * Updates the transaction with specific command information once available
      *
-     * @param Event $event
+     * @param \yii\base\ActionEvent $event
      */
     protected function updateTransactionWithCommandInfo($event): void
     {
@@ -176,7 +177,7 @@ class ConsoleCollector extends BaseCollector
     /**
      * Finishes the command tracking and records the command duration
      */
-    protected function finishCommandTracking()
+    protected function finishCommandTracking(): void
     {
         if (!$this->transaction) {
             return;
@@ -223,8 +224,8 @@ class ConsoleCollector extends BaseCollector
     /**
      * Sanitizes parameters to remove sensitive information
      *
-     * @param array $params The parameters to sanitize
-     * @return array
+     * @param array<string, mixed> $params The parameters to sanitize
+     * @return array<string, mixed>
      */
     protected function sanitizeParams($params)
     {
