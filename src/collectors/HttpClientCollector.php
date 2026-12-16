@@ -210,9 +210,7 @@ class HttpClientCollector extends BaseCollector
      */
     protected function sanitizeUrl(string $url): string
     {
-        if (empty($this->urlMaskPatterns)) {
-            return $url;
-        }
+        $url = $this->hideUrlCredentials($url);
 
         foreach ($this->urlMaskPatterns as $pattern => $replacement) {
             $sanitized = preg_replace($pattern, $replacement, $url);
@@ -223,6 +221,34 @@ class HttpClientCollector extends BaseCollector
         }
 
         return $url;
+    }
+
+    /**
+     * Hides credentials that commonly sit in URLs before they reach Sentry:
+     * user:password@, query-string values (names are kept) and Telegram bot tokens
+     * (https://api.telegram.org/bot<id>:<token>/...), which usually come from a client's baseUrl.
+     */
+    protected function hideUrlCredentials(string $url): string
+    {
+        $url = (string) preg_replace('#^([a-z][a-z0-9+.-]*://)[^/?\#@]*@#i', '$1', $url);
+
+        $url = (string) preg_replace_callback(
+            '#\?([^\#]*)#',
+            /** @param array<array-key, string> $match */
+            static function (array $match): string {
+                $pairs = [];
+                foreach (explode('&', $match[1]) as $pair) {
+                    $name = explode('=', $pair, 2)[0];
+                    $pairs[] = $name === '' ? $pair : $name . '=[HIDDEN]';
+                }
+
+                return '?' . implode('&', $pairs);
+            },
+            $url,
+            1
+        );
+
+        return (string) preg_replace('#/bot\d+:[A-Za-z0-9_-]+#', '/bot[HIDDEN]', $url);
     }
 
     /**

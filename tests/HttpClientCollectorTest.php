@@ -213,6 +213,40 @@ final class HttpClientCollectorTest extends TestCase
         );
     }
 
+    public function testTelegramBotTokenFromBaseUrlIsHiddenInSpanAndBreadcrumb(): void
+    {
+        $client = new Client(['baseUrl' => 'https://api.telegram.org/bot123456:AAE-secret_token']);
+        $request = $client->createRequest()->setMethod('POST')->setUrl('sendMessage');
+        $collector = $this->createCollector();
+
+        $collector->startRequestTimerForTest($request);
+        $collector->endRequestTimerForTest($request, $this->createResponse(200));
+
+        $span = $this->sentry->startedSpans[0];
+        self::assertSame('POST https://api.telegram.org/bot[HIDDEN]/sendMessage', $span['name']);
+        self::assertSame('https://api.telegram.org/bot[HIDDEN]/sendMessage', $span['data']['url']);
+        self::assertSame(
+            'HTTP POST https://api.telegram.org/bot[HIDDEN]/sendMessage (200)',
+            $this->sentry->breadcrumbs[0]['message']
+        );
+    }
+
+    public function testSanitizeUrlHidesQueryValuesByDefault(): void
+    {
+        self::assertSame(
+            'https://api.example.com/v1/users?api_key=[HIDDEN]&page=[HIDDEN]',
+            $this->createCollector()->sanitizeUrlForTest('https://api.example.com/v1/users?api_key=KEY123&page=2')
+        );
+    }
+
+    public function testSanitizeUrlRemovesUserInfoByDefault(): void
+    {
+        self::assertSame(
+            'https://example.com/private',
+            $this->createCollector()->sanitizeUrlForTest('https://user:secret@example.com/private')
+        );
+    }
+
     public function testSanitizeUrlAppliesMaskPatterns(): void
     {
         $collector = $this->createCollector();
