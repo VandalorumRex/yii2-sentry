@@ -7,7 +7,10 @@ namespace pekopt\yii2sentry\tests;
 use pekopt\yii2sentry\collectors\HttpClientCollector;
 use PHPUnit\Framework\TestCase;
 use Sentry\Breadcrumb;
+use yii\base\Event;
+use yii\httpclient\Client;
 use yii\httpclient\Request;
+use yii\httpclient\RequestEvent;
 use yii\httpclient\Response;
 
 /**
@@ -21,6 +24,13 @@ final class HttpClientCollectorTest extends TestCase
     {
         parent::setUp();
         $this->sentry = new RecordingSentryComponent();
+    }
+
+    protected function tearDown(): void
+    {
+        Event::offAll();
+
+        parent::tearDown();
     }
 
     public function testRequestTimerStartsAndFinishesSpanForTheSameRequestObject(): void
@@ -112,6 +122,109 @@ final class HttpClientCollectorTest extends TestCase
         self::assertSame('unknown_error', (string) $finished['status']);
         self::assertSame('HTTP GET https://example.com/timeout (ERROR)', $this->sentry->breadcrumbs[0]['message']);
         self::assertSame(Breadcrumb::LEVEL_ERROR, $this->sentry->breadcrumbs[0]['level']);
+    }
+
+    public function testAttachTracksEventsUsingRequestEventPayload(): void
+    {
+        $collector = $this->createCollector();
+        self::assertTrue($collector->attach($this->sentry));
+
+        $request = $this->createRequest('https://example.com/events', 'GET');
+
+        Event::trigger(
+            Request::class,
+            Request::EVENT_BEFORE_SEND,
+            new RequestEvent(['request' => $request])
+        );
+
+        self::assertCount(1, $this->sentry->startedSpans);
+
+        Event::trigger(
+            Request::class,
+            Request::EVENT_AFTER_SEND,
+            new RequestEvent(['request' => $request, 'response' => $this->createResponse(201)])
+        );
+
+        self::assertCount(1, $this->sentry->finishedSpans);
+        self::assertEquals(201, $this->sentry->finishedSpans[0]['data']['status_code']);
+        self::assertSame('ok', (string) $this->sentry->finishedSpans[0]['status']);
+        self::assertSame(Breadcrumb::LEVEL_INFO, $this->sentry->breadcrumbs[0]['level']);
+    }
+
+    public function testStartRequestTimerCollectsSanitizedHeadersFromHeaderCollection(): void
+    {
+        $collector = $this->createCollector();
+        $request = $this->createRequest('https://example.com/api', 'GET');
+        $request->getHeaders()->set('Authorization', 'Bearer token');
+        $request->getHeaders()->set('Accept', 'application/json');
+
+        $collector->startRequestTimerForTest($request);
+
+        $headers = $this->sentry->startedSpans[0]['data']['headers'];
+        self::assertIsArray($headers);
+
+        self::assertSame('[HIDDEN]', $headers['authorization']);
+        self::assertSame(['application/json'], $headers['accept']);
+    }
+
+    public function testGetRequestUrlReturnsAbsoluteUrlAsIs(): void
+    {
+        $request = $this->createRequest('https://example.com/path?x=1', 'GET');
+
+        self::assertSame(
+            'https://example.com/path?x=1',
+            $this->createCollector()->getRequestUrlForTest($request)
+        );
+    }
+
+    public function testGetRequestUrlBuildsUrlFromClientBaseUrl(): void
+    {
+        $client = new Client(['baseUrl' => 'https://api.example.com/v1']);
+        $request = $client->createRequest();
+        $request->setUrl('users');
+
+        self::assertSame(
+            'https://api.example.com/v1/users',
+            $this->createCollector()->getRequestUrlForTest($request)
+        );
+    }
+
+    public function testGetRequestUrlFallsBackWhenUrlIsMissing(): void
+    {
+        self::assertSame(
+            '[unable to determine URL]',
+            $this->createCollector()->getRequestUrlForTest(new Request())
+        );
+    }
+
+    public function testSanitizeUrlAppliesMaskPatterns(): void
+    {
+        $collector = $this->createCollector();
+        $collector->urlMaskPatterns = [
+            '|/bot([^/]+)/|' => '/bot[HIDDEN]/',
+        ];
+
+        self::assertSame(
+            'https://api.telegram.org/bot[HIDDEN]/send',
+            $collector->sanitizeUrlForTest('https://api.telegram.org/bot123456:ABC/send')
+        );
+    }
+
+    public function testSanitizeHeadersHidesSensitiveValues(): void
+    {
+        $headers = $this->createCollector()->sanitizeHeadersForTest([
+            'authorization' => ['Bearer token'],
+            'cookie' => ['session=1'],
+            'x-csrf-token' => ['token'],
+            'api-key' => ['key'],
+            'accept' => ['application/json'],
+        ]);
+
+        self::assertSame('[HIDDEN]', $headers['authorization']);
+        self::assertSame('[HIDDEN]', $headers['cookie']);
+        self::assertSame('[HIDDEN]', $headers['x-csrf-token']);
+        self::assertSame('[HIDDEN]', $headers['api-key']);
+        self::assertSame(['application/json'], $headers['accept']);
     }
 
     private function createCollector(): TestableHttpClientCollector

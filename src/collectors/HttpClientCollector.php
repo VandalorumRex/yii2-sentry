@@ -4,10 +4,12 @@ namespace pekopt\yii2sentry\collectors;
 
 use pekopt\yii2sentry\SentryComponent;
 use Sentry\Breadcrumb;
+use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanStatus;
 use Yii;
 use yii\base\Event;
 use yii\httpclient\Request;
+use yii\httpclient\RequestEvent;
 use yii\httpclient\Response;
 
 /**
@@ -16,22 +18,22 @@ use yii\httpclient\Response;
 class HttpClientCollector extends BaseCollector
 {
     /**
-     * @var array Array to store request start times
+     * @var array<int, float> Array to store request start times
      */
     private array $requestTimes = [];
 
     /**
-     * @var array Stores spans for each request by its identifier
+     * @var array<int, Span> Stores spans for each request by its identifier
      */
     private array $requestSpans = [];
 
     /**
-     * @var array Stores sanitized URLs for each request
+     * @var array<int, string> Stores sanitized URLs for each request
      */
     private array $sanitizedUrls = [];
 
     /**
-     * @var array URL patterns that should be sanitized (regex patterns)
+     * @var array<string, string> URL patterns that should be sanitized (regex patterns)
      * For example: [
      *   '|https://api\.telegram\.org/bot([^/]+)/|' => 'https://api.telegram.org/bot[HIDDEN]/'
      * ]
@@ -47,15 +49,13 @@ class HttpClientCollector extends BaseCollector
 
         // Check yii2-httpclient if it's available
         if (class_exists('yii\httpclient\Client')) {
-            Event::on(Request::class, Request::EVENT_BEFORE_SEND, function ($event) {
-                $this->startRequestTimer($event->sender);
+            Event::on(Request::class, Request::EVENT_BEFORE_SEND, function (RequestEvent $event): void {
+                $this->startRequestTimer($event->request);
             });
 
             // For successful responses
-            Event::on(Request::class, Request::EVENT_AFTER_SEND, function ($event) {
-                // $event->data contains the response, but may be null in case of error
-                $response = $event->data ?? null;
-                $this->endRequestTimer($event->sender, $response);
+            Event::on(Request::class, Request::EVENT_AFTER_SEND, function (RequestEvent $event): void {
+                $this->endRequestTimer($event->request, $event->response);
             });
         }
 
@@ -85,7 +85,7 @@ class HttpClientCollector extends BaseCollector
             [
                 'url' => $sanitizedUrl,
                 'method' => $method,
-                'headers' => $this->sanitizeHeaders((array)$request->getHeaders()),
+                'headers' => $this->sanitizeHeaders($request->getHeaders()->toArray()),
             ]
         );
 
@@ -105,7 +105,7 @@ class HttpClientCollector extends BaseCollector
      * @param Request $request The HTTP request
      * @param Response|null $response The HTTP response (may be null on error)
      */
-    protected function endRequestTimer(Request $request, $response = null)
+    protected function endRequestTimer(Request $request, ?Response $response = null): void
     {
         $hash = spl_object_id($request);
 
@@ -186,24 +186,10 @@ class HttpClientCollector extends BaseCollector
      * @param Request $request The HTTP request
      * @return string
      */
-    protected function getRequestUrl(Request $request)
+    protected function getRequestUrl(Request $request): string
     {
         try {
-            $url = $request->getUrl();
-
-            // If it's already a full URL, return it
-            if (filter_var($url, FILTER_VALIDATE_URL)) {
-                return $url;
-            }
-
-            // Otherwise construct the full URL from the client's base URL
-            $client = $request->getClient();
-            if ($client) {
-                $baseUrl = $client->getConfig('baseUrl', '');
-                return rtrim($baseUrl, '/') . '/' . ltrim($url, '/');
-            }
-
-            return $url; // Return as is if we can't build the full URL
+            return $request->getFullUrl();
         } catch (\Exception $e) {
             // If an error occurs when getting the URL, return a safe value
             return '[unable to determine URL]';
@@ -223,7 +209,11 @@ class HttpClientCollector extends BaseCollector
         }
 
         foreach ($this->urlMaskPatterns as $pattern => $replacement) {
-            $url = preg_replace($pattern, $replacement, $url);
+            $sanitized = preg_replace($pattern, $replacement, $url);
+
+            if ($sanitized !== null) {
+                $url = $sanitized;
+            }
         }
 
         return $url;
@@ -232,15 +222,11 @@ class HttpClientCollector extends BaseCollector
     /**
      * Sanitizes HTTP headers to remove sensitive information
      *
-     * @param array $headers The HTTP headers
-     * @return array
+     * @param array<array-key, mixed> $headers The HTTP headers
+     * @return array<array-key, mixed>
      */
-    protected function sanitizeHeaders($headers)
+    protected function sanitizeHeaders(array $headers): array
     {
-        if (!is_array($headers)) {
-            return [];
-        }
-
         $sensitiveHeaders = [
             'authorization',
             'cookie',
@@ -257,7 +243,7 @@ class HttpClientCollector extends BaseCollector
         $sanitized = [];
 
         foreach ($headers as $name => $value) {
-            $lowerName = strtolower($name);
+            $lowerName = strtolower((string) $name);
 
             if (
                 in_array($lowerName, $sensitiveHeaders) ||

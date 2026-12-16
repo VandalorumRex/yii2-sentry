@@ -21,11 +21,27 @@ final class TestableHttpClientCollector extends HttpClientCollector
         $this->startRequestTimer($request);
     }
 
-    /**
-     * @param Response|null $response
-     */
-    public function endRequestTimerForTest(Request $request, $response = null): void
+    public function endRequestTimerForTest(Request $request, ?Response $response = null): void
     {
         $this->endRequestTimer($request, $response);
+    }
+
+    public function getRequestUrlForTest(Request $request): string
+    {
+        return $this->getRequestUrl($request);
+    }
+
+    public function sanitizeUrlForTest(string $url): string
+    {
+        return $this->sanitizeUrl($url);
+    }
+
+    /**
+     * @param array<array-key, mixed> $headers
+     * @return array<array-key, mixed>
+     */
+    public function sanitizeHeadersForTest(array $headers): array
+    {
+        return $this->sanitizeHeaders($headers);
     }
 }
