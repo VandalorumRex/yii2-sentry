@@ -158,8 +158,10 @@ class SentryComponent extends Component implements BootstrapInterface
      */
     public function initCollector(array $config): void
     {
-        /** @var CollectorInterface $collector */
         $collector = Yii::createObject($config);
+        if (!$collector instanceof CollectorInterface) {
+            throw new \InvalidArgumentException('Collector must implement ' . CollectorInterface::class);
+        }
 
         if ($collector->attach($this)) {
             $this->collectorsList[] = $collector;
