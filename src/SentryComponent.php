@@ -393,7 +393,8 @@ class SentryComponent extends Component implements BootstrapInterface
             }
 
             // Format changed in Composer 2.0
-            $packages = isset($installed['packages']) && is_array($installed['packages']) ? $installed['packages'] : $installed;
+            $packages = isset($installed['packages']) && is_array($installed['packages'])
+                ? $installed['packages'] : $installed;
 
             $app = Yii::$app;
             $appId = $app !== null ? $app->id : null;
