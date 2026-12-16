@@ -20,7 +20,9 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: mbstring, curl
           coverage: none
-      - run: composer update --prefer-dist --no-interaction --no-progress
+      # Some dependencies (ezyang/htmlpurifier via yiisoft/yii2) don't list PHP 8.6 yet:
+      # ignore only the upper PHP bound there.
+      - run: composer update --prefer-dist --no-interaction --no-progress ${{ matrix.php == '8.6' && '--ignore-platform-req=php+' || '' }}
       - run: vendor/bin/phpunit
 
   static:
