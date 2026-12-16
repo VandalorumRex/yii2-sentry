@@ -54,12 +54,26 @@ final class TestableConsoleCollector extends ConsoleCollector
     }
 
     /**
-     * @param array<string, mixed> $params
+     * @param array<mixed, mixed> $params
      * @return array<string, mixed>
      */
     public function sanitizeParamsForTest(array $params): array
     {
-        return $this->sanitizeParams($params);
+        return $this->sanitizeParams($this->normalizeParamsForTest($params));
+    }
+
+    /**
+     * @param array<mixed, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function normalizeParamsForTest(array $params): array
+    {
+        $normalized = [];
+        foreach ($params as $key => $value) {
+            $normalized[(string) $key] = $value;
+        }
+
+        return $normalized;
     }
 
     public function formatBytesForTest(int $bytes, int $precision = 2): string
