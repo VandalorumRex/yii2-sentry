@@ -64,10 +64,10 @@ class ConsoleCollector extends BaseCollector
         return true;
     }
 
-    function setTags(Scope $scope): void
+    public function setTags(Scope $scope): void
     {
         $scope->setTag('type', 'console');
-        
+
         if ($this->commandData) {
             if (isset($this->commandData['command'])) {
                 $scope->setTag('console.command', $this->commandData['command']);
@@ -247,10 +247,12 @@ class ConsoleCollector extends BaseCollector
         foreach ($params as $key => $value) {
             $lowerKey = strtolower((string)$key);
 
-            if (in_array($lowerKey, $sensitiveKeys) ||
+            if (
+                in_array($lowerKey, $sensitiveKeys) ||
                 strpos($lowerKey, 'password') !== false ||
                 strpos($lowerKey, 'token') !== false ||
-                strpos($lowerKey, 'secret') !== false) {
+                strpos($lowerKey, 'secret') !== false
+            ) {
                 $sanitized[$key] = '[HIDDEN]';
             } elseif (is_array($value)) {
                 $sanitized[$key] = $this->sanitizeParams($value);
@@ -282,4 +284,3 @@ class ConsoleCollector extends BaseCollector
         return round($bytes, $precision) . ' ' . $units[$pow];
     }
 }
-

@@ -7,7 +7,7 @@ use Sentry\State\Scope;
 
 interface CollectorInterface
 {
-    function attach(SentryComponent $sentryComponent): bool;
+    public function attach(SentryComponent $sentryComponent): bool;
 
-    function setTags(Scope $scope): void;
+    public function setTags(Scope $scope): void;
 }

@@ -259,11 +259,13 @@ class HttpClientCollector extends BaseCollector
         foreach ($headers as $name => $value) {
             $lowerName = strtolower($name);
 
-            if (in_array($lowerName, $sensitiveHeaders) ||
+            if (
+                in_array($lowerName, $sensitiveHeaders) ||
                 strpos($lowerName, 'secret') !== false ||
                 strpos($lowerName, 'password') !== false ||
                 strpos($lowerName, 'token') !== false ||
-                strpos($lowerName, 'auth') !== false) {
+                strpos($lowerName, 'auth') !== false
+            ) {
                 $sanitized[$name] = '[HIDDEN]';
             } else {
                 $sanitized[$name] = $value;
