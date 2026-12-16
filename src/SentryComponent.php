@@ -158,6 +158,7 @@ class SentryComponent extends Component implements BootstrapInterface
      */
     public function initCollector(array $config): void
     {
+        // @phpstan-ignore argument.templateType (Yii2 createObject template is not resolvable from array config)
         $collector = Yii::createObject($config);
         if (!$collector instanceof CollectorInterface) {
             throw new \InvalidArgumentException('Collector must implement ' . CollectorInterface::class);
