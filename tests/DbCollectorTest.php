@@ -122,6 +122,74 @@ final class DbCollectorTest extends TestCase
         self::assertCount(0, $this->sentry->finishedSpans);
     }
 
+    /**
+     * @dataProvider supportedQueryTypeProvider
+     */
+    public function testGetQueryTypeDetectsSupportedStatements(string $sql, string $expectedType): void
+    {
+        self::assertSame($expectedType, $this->createCollector()->getQueryTypeForTest($sql));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public function supportedQueryTypeProvider(): array
+    {
+        return [
+            'select' => ['SELECT * FROM users', 'SELECT'],
+            'insert' => ['INSERT INTO users (name) VALUES ("John")', 'INSERT'],
+            'update' => ['UPDATE users SET name = "John"', 'UPDATE'],
+            'delete' => ['DELETE FROM users WHERE id = 1', 'DELETE'],
+            'create' => ['CREATE TABLE users (id INT)', 'CREATE'],
+            'alter' => ['ALTER TABLE users ADD COLUMN age INT', 'ALTER'],
+            'drop' => ['DROP TABLE users', 'DROP'],
+            'truncate' => ['TRUNCATE TABLE users', 'TRUNCATE'],
+            'grant' => ['GRANT SELECT ON users TO app', 'GRANT'],
+            'revoke' => ['REVOKE SELECT ON users FROM app', 'REVOKE'],
+            'show' => ['SHOW TABLES', 'SHOW'],
+            'set' => ['SET NAMES utf8mb4', 'SET'],
+            'exec' => ['EXEC stored_procedure', 'EXEC'],
+            'explain' => ['EXPLAIN SELECT * FROM users', 'EXPLAIN'],
+            'begin' => ['BEGIN', 'BEGIN'],
+            'commit' => ['COMMIT', 'COMMIT'],
+            'rollback' => ['ROLLBACK', 'ROLLBACK'],
+            'call' => ['CALL stored_procedure()', 'CALL'],
+            'with' => ['WITH recent AS (SELECT * FROM users) SELECT * FROM recent', 'WITH'],
+        ];
+    }
+
+    public function testGetQueryTypeIsCaseInsensitiveAndTrimsSql(): void
+    {
+        $sql = " \n\r\t\v\x00select * from users\n";
+
+        self::assertSame('SELECT', $this->createCollector()->getQueryTypeForTest($sql));
+    }
+
+    public function testGetQueryTypeTrimsNullBytesAndVerticalTabs(): void
+    {
+        self::assertSame('INSERT', $this->createCollector()->getQueryTypeForTest("\x00\vINSERT INTO users DEFAULT VALUES"));
+    }
+
+    /**
+     * @dataProvider unknownQueryTypeProvider
+     */
+    public function testGetQueryTypeReturnsUnknownForUnrecognizedSql(string $sql): void
+    {
+        self::assertSame('UNKNOWN', $this->createCollector()->getQueryTypeForTest($sql));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public function unknownQueryTypeProvider(): array
+    {
+        return [
+            'empty' => [''],
+            'whitespace only' => [" \n\r\t\v\x00"],
+            'unsupported statement' => ['PRAGMA table_info(users)'],
+        ];
+    }
+
     private function createCollector(): TestableDbCollector
     {
         $collector = new TestableDbCollector();
@@ -147,5 +215,10 @@ final class TestableDbCollector extends DbCollector
     public function attachTransactionEventsForTest(): void
     {
         $this->attachTransactionEvents();
+    }
+
+    public function getQueryTypeForTest(string $sql): string
+    {
+        return $this->getQueryType($sql);
     }
 }
