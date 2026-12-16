@@ -7,6 +7,7 @@ namespace pekopt\yii2sentry\tests;
 use pekopt\yii2sentry\collectors\HttpClientCollector;
 use pekopt\yii2sentry\SentryComponent;
 use yii\httpclient\Request;
+use yii\httpclient\Response;
 
 final class TestableHttpClientCollector extends HttpClientCollector
 {
@@ -20,6 +21,9 @@ final class TestableHttpClientCollector extends HttpClientCollector
         $this->startRequestTimer($request);
     }
 
+    /**
+     * @param Response|null $response
+     */
     public function endRequestTimerForTest(Request $request, $response = null): void
     {
         $this->endRequestTimer($request, $response);

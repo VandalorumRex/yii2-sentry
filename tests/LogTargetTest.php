@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace pekopt\yii2sentry\tests;
 
-use pekopt\yii2sentry\collectors\LogCollector\LogTarget;
 use PHPUnit\Framework\TestCase;
 use Sentry\Severity;
 use Sentry\State\HubInterface;
@@ -94,13 +93,8 @@ final class LogTargetTest extends TestCase
         );
     }
 
-    private function createLogTarget(): LogTarget
+    private function createLogTarget(): TestableLogTarget
     {
-        return new class extends LogTarget {
-            public function captureMessageForTest(string $message, ?Severity $level = null, array $options = []): void
-            {
-                $this->captureMessage($message, $level, $options);
-            }
-        };
+        return new TestableLogTarget();
     }
 }

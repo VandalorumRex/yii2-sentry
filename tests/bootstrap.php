@@ -12,3 +12,4 @@ require_once __DIR__ . '/Support/RecordingSentryComponent.php';
 require_once __DIR__ . '/Support/RecordingTransport.php';
 require_once __DIR__ . '/Support/TestableDbCollector.php';
 require_once __DIR__ . '/Support/TestableHttpClientCollector.php';
+require_once __DIR__ . '/Support/TestableLogTarget.php';
