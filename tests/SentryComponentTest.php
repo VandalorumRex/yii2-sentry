@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 use Sentry\ClientBuilder;
 use Sentry\SentrySdk;
 use Sentry\State\Hub;
+use Sentry\State\HubInterface;
 use Sentry\State\Scope;
 use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\TransactionContext;
@@ -20,7 +21,7 @@ use Sentry\Tracing\TransactionContext;
  */
 final class SentryComponentTest extends TestCase
 {
-    /** @var Hub */
+    /** @var HubInterface */
     private $originalHub;
 
     protected function setUp(): void
