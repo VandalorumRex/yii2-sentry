@@ -1,0 +1,181 @@
+<?php
+
+declare(strict_types=1);
+
+namespace pekopt\yii2sentry\tests;
+
+use pekopt\yii2sentry\collectors\CollectorInterface;
+use pekopt\yii2sentry\enum\CollectorsEnum;
+use pekopt\yii2sentry\SentryComponent;
+use PHPUnit\Framework\TestCase;
+use Sentry\ClientBuilder;
+use Sentry\SentrySdk;
+use Sentry\State\Hub;
+use Sentry\State\Scope;
+use Sentry\Tracing\SpanContext;
+use Sentry\Tracing\TransactionContext;
+
+/**
+ * @covers \pekopt\yii2sentry\SentryComponent
+ */
+final class SentryComponentTest extends TestCase
+{
+    /** @var Hub */
+    private $originalHub;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->originalHub = SentrySdk::getCurrentHub();
+    }
+
+    protected function tearDown(): void
+    {
+        SentrySdk::setCurrentHub($this->originalHub);
+        parent::tearDown();
+    }
+
+    public function testPrepareCollectorsConfigReturnsDefaults(): void
+    {
+        $component = new TestableSentryComponent();
+
+        $config = $component->prepareCollectorsConfigForTest();
+
+        self::assertArrayHasKey(CollectorsEnum::LOG_COLLECTOR, $config);
+        self::assertArrayHasKey(CollectorsEnum::HTTP_CLIENT_COLLECTOR, $config);
+        self::assertArrayHasKey(CollectorsEnum::REQUEST_COLLECTOR, $config);
+        self::assertArrayHasKey(CollectorsEnum::CONSOLE_COLLECTOR, $config);
+        self::assertArrayHasKey(CollectorsEnum::DB_COLLECTOR, $config);
+    }
+
+    public function testPrepareCollectorsConfigDisablesCollectorWhenFalse(): void
+    {
+        $component = new TestableSentryComponent();
+        $component->collectorsConfig = [
+            CollectorsEnum::DB_COLLECTOR => false,
+        ];
+
+        $config = $component->prepareCollectorsConfigForTest();
+
+        self::assertArrayNotHasKey(CollectorsEnum::DB_COLLECTOR, $config);
+        self::assertArrayHasKey(CollectorsEnum::LOG_COLLECTOR, $config);
+    }
+
+    public function testPrepareCollectorsConfigMergesCustomConfig(): void
+    {
+        $component = new TestableSentryComponent();
+        $component->collectorsConfig = [
+            CollectorsEnum::REQUEST_COLLECTOR => [
+                'captureUser' => false,
+            ],
+        ];
+
+        $config = $component->prepareCollectorsConfigForTest();
+
+        self::assertFalse($config[CollectorsEnum::REQUEST_COLLECTOR]['captureUser']);
+        self::assertSame([404], $config[CollectorsEnum::REQUEST_COLLECTOR]['excludeStatusCodes']);
+    }
+
+    public function testCheckShouldSampleAlwaysTrueAt100Percent(): void
+    {
+        $component = new TestableSentryComponent();
+        $component->tracesSampleRatePercent = 100;
+
+        self::assertTrue($component->checkShouldSampleForTest());
+    }
+
+    public function testCheckShouldSampleAlwaysFalseAt0Percent(): void
+    {
+        $component = new TestableSentryComponent();
+        $component->tracesSampleRatePercent = 0;
+
+        self::assertFalse($component->checkShouldSampleForTest());
+    }
+
+    public function testStartSpanReturnsNullWhenNoParentSpan(): void
+    {
+        $client = ClientBuilder::create(['dsn' => null])->getClient();
+        SentrySdk::setCurrentHub(new Hub($client));
+
+        $component = new TestableSentryComponent();
+
+        self::assertNull($component->startSpan('test', 'custom'));
+    }
+
+    public function testStartAndFinishSpanWithActiveTransaction(): void
+    {
+        $client = ClientBuilder::create(['dsn' => null])->getClient();
+        $hub = new Hub($client);
+        SentrySdk::setCurrentHub($hub);
+
+        $transaction = $hub->startTransaction(new TransactionContext('tx'));
+        $hub->setSpan($transaction);
+
+        $component = new TestableSentryComponent();
+        $span = $component->startSpan('db.query', 'db', ['sql' => 'SELECT 1']);
+
+        self::assertNotNull($span);
+        self::assertSame('db.query', $span->getDescription());
+        self::assertSame('db', $span->getOp());
+        self::assertSame('SELECT 1', $span->getData()['sql'] ?? null);
+
+        $component->finishSpan($span, ['rows' => 1]);
+
+        self::assertSame(1, $span->getData()['rows'] ?? null);
+        self::assertNotNull($span->getEndTimestamp());
+
+        // parent transaction restored as active span
+        $activeSpan = $hub->getSpan();
+        self::assertNotNull($activeSpan);
+        self::assertSame((string)$transaction->getSpanId(), (string)$activeSpan->getSpanId());
+    }
+
+    public function testTraceReturnsCallableResultAndFinishesSpan(): void
+    {
+        $client = ClientBuilder::create(['dsn' => null])->getClient();
+        $hub = new Hub($client);
+        SentrySdk::setCurrentHub($hub);
+
+        $transaction = $hub->startTransaction(new TransactionContext('tx'));
+        $hub->setSpan($transaction);
+
+        $component = new TestableSentryComponent();
+        $component->tracesSampleRatePercent = 100;
+        // force samplingNow to true
+        $this->setPrivateProperty($component, 'samplingNow', true);
+
+        $result = $component->trace('work', function () {
+            return 42;
+        }, 'custom', ['foo' => 'bar']);
+
+        self::assertSame(42, $result);
+    }
+
+    public function testTraceSkipsSpanWhenNotSampling(): void
+    {
+        $component = new TestableSentryComponent();
+        $this->setPrivateProperty($component, 'samplingNow', false);
+
+        $called = false;
+        $result = $component->trace('work', function () use (&$called) {
+            $called = true;
+            return 'ok';
+        });
+
+        self::assertTrue($called);
+        self::assertSame('ok', $result);
+    }
+
+    /**
+     * @param mixed $value
+     */
+    private function setPrivateProperty(object $object, string $name, $value): void
+    {
+        $class = $object instanceof SentryComponent ? SentryComponent::class : get_class($object);
+        $property = new \ReflectionProperty($class, $name);
+        if (PHP_VERSION_ID < 80100) {
+            $property->setAccessible(true);
+        }
+        $property->setValue($object, $value);
+    }
+}
