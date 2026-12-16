@@ -11,13 +11,9 @@ use yii\log\Logger as YiiLogger;
 class Logger extends YiiLogger
 {
     /**
-     * @var array Registry of handlers - maps message categories to handlers
-     * Format: [
-     *   'category' => [
-     *     'begin' => callable,  // For LEVEL_PROFILE_BEGIN
-     *     'end' => callable,    // For LEVEL_PROFILE_END
-     *   ]
-     * ]
+     * Registry of handlers - maps message categories to handlers.
+     *
+     * @var array<string, array{begin?: callable, end?: callable}>
      */
     public array $handlers = [];
 
@@ -25,9 +21,9 @@ class Logger extends YiiLogger
     {
         $currentLogger = Yii::getLogger();
 
-        // Check if the current logger is a standard Yii logger
-        if (!($currentLogger instanceof YiiLogger) || $currentLogger instanceof self) {
-            // Current logger is either already our Logger or a custom implementation
+        // Only the default Yii logger may be replaced. A custom logger (including
+        // another instance of this class) must be left untouched.
+        if (get_class($currentLogger) !== YiiLogger::class) {
             Yii::error('Cannot initialize SentryLogger: A different custom logger is already in use. ' .
                 'SentryLogger requires the default Yii logger to be active.', 'sentry');
 
@@ -59,7 +55,9 @@ class Logger extends YiiLogger
     }
 
     /**
-     * @inheritdoc
+     * @param string|array<array-key, mixed>|\Throwable $message
+     * @param int $level
+     * @param string $category
      */
     public function log($message, $level, $category = 'application'): void
     {
@@ -71,9 +69,9 @@ class Logger extends YiiLogger
             $handler = $this->handlers[$category];
 
             // Call the appropriate method depending on the log level
-            if ($level === self::LEVEL_PROFILE_BEGIN && isset($handler['begin']) && is_callable($handler['begin'])) {
+            if ($level === self::LEVEL_PROFILE_BEGIN && isset($handler['begin'])) {
                 call_user_func($handler['begin'], $message, $category);
-            } elseif ($level === self::LEVEL_PROFILE_END && isset($handler['end']) && is_callable($handler['end'])) {
+            } elseif ($level === self::LEVEL_PROFILE_END && isset($handler['end'])) {
                 call_user_func($handler['end'], $message, $category);
             }
         }

@@ -13,13 +13,14 @@ if (!class_exists('Yii', false)) {
 use pekopt\yii2sentry\collectors\DbCollector\DbCollector;
 use pekopt\yii2sentry\enum\SpanOpEnum;
 use pekopt\yii2sentry\SentryComponent;
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Sentry\Breadcrumb;
 use yii\base\Event;
 use yii\db\Connection;
 
-#[CoversClass(DbCollector::class)]
+/**
+ * @covers \pekopt\yii2sentry\collectors\DbCollector\DbCollector
+ */
 final class DbCollectorTest extends TestCase
 {
     private RecordingSentryComponent $sentry;

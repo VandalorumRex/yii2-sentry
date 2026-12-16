@@ -8,13 +8,14 @@ require_once __DIR__ . '/Support/RecordingSentryComponent.php';
 
 use pekopt\yii2sentry\collectors\HttpClientCollector;
 use pekopt\yii2sentry\SentryComponent;
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Sentry\Breadcrumb;
 use yii\httpclient\Request;
 use yii\httpclient\Response;
 
-#[CoversClass(HttpClientCollector::class)]
+/**
+ * @covers \pekopt\yii2sentry\collectors\HttpClientCollector
+ */
 final class HttpClientCollectorTest extends TestCase
 {
     private RecordingSentryComponent $sentry;
