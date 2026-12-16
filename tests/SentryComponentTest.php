@@ -88,7 +88,7 @@ final class SentryComponentTest extends TestCase
         $component = new TestableSentryComponent();
         $component->tracesSampleRatePercent = 100;
 
-        self::assertTrue($component->checkShouldSampleForTest());
+        self::assertSame(1000, $this->countSampled($component, 1000));
     }
 
     public function testCheckShouldSampleAlwaysFalseAt0Percent(): void
@@ -96,7 +96,30 @@ final class SentryComponentTest extends TestCase
         $component = new TestableSentryComponent();
         $component->tracesSampleRatePercent = 0;
 
-        self::assertFalse($component->checkShouldSampleForTest());
+        self::assertSame(0, $this->countSampled($component, 1000));
+    }
+
+    public function testCheckShouldSampleMatchesSmallPercent(): void
+    {
+        $component = new TestableSentryComponent();
+        $component->tracesSampleRatePercent = 5;
+
+        // Fixed seed: deterministic. 5% of 100000 draws is 5000; the old mt_rand(0, 100) gave ~5900 (6 in 101).
+        $sampled = $this->countSampled($component, 100000);
+        self::assertGreaterThan(4700, $sampled);
+        self::assertLessThan(5300, $sampled);
+    }
+
+    private function countSampled(TestableSentryComponent $component, int $draws): int
+    {
+        mt_srand(20261216);
+        $sampled = 0;
+        for ($i = 0; $i < $draws; $i++) {
+            $sampled += $component->checkShouldSampleForTest() ? 1 : 0;
+        }
+        mt_srand();
+
+        return $sampled;
     }
 
     public function testStartSpanReturnsNullWhenNoParentSpan(): void

@@ -469,7 +469,8 @@ class SentryComponent extends Component implements BootstrapInterface
 
     protected function checkShouldSample(): bool
     {
-        $randomValue = mt_rand(0, 100);
+        // 1..100, so 0% never samples and 100% always does (0..100 sampled 0% about 1 time in 101).
+        $randomValue = mt_rand(1, 100);
 
         return $randomValue <= $this->tracesSampleRatePercent;
     }
