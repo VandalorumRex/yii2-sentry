@@ -7,6 +7,7 @@ use pekopt\yii2sentry\enum\SpanOpEnum;
 use pekopt\yii2sentry\Logger as SentryLogger;
 use pekopt\yii2sentry\SentryComponent;
 use Sentry\Breadcrumb;
+use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanStatus;
 use Yii;
 use yii\base\Event;
@@ -29,17 +30,18 @@ class DbCollector extends BaseCollector
     public int $slowConnectionThreshold = 50;
 
     /**
-     * @var array Active spans by profiling tokens
+     * @var array<string, Span> Active spans by profiling tokens
      */
     protected array $activeSpans = [];
 
     /**
-     * @var array Storage for query start information
+     * @var array<string, array{timestamp: float, category: string, original_token: string}>
+     *      Storage for query start information
      */
     protected array $queryStartInfo = [];
 
     /**
-     * @var array Stack-based storage for tracking query tokens (LIFO)
+     * @var array<string, string[]> Stack-based storage for tracking query tokens (LIFO)
      * Maps original tokens to stacks of unique tokens
      * Format: ['original_token' => ['unique_token_1', 'unique_token_2', ...]]
      */
@@ -52,7 +54,15 @@ class DbCollector extends BaseCollector
     {
         parent::attach($sentryComponent);
 
-        if (!Yii::$app->has('db')) {
+        $app = Yii::$app;
+
+        if ($app === null) {
+            Yii::error('Attempt to connect DbCollector without application.', $this->logCategory);
+
+            return false;
+        }
+
+        if (!$app->has('db')) {
             Yii::error('Attempt to connect DbCollector to application without db.', $this->logCategory);
 
             return false;
@@ -76,6 +86,10 @@ class DbCollector extends BaseCollector
     {
         $logger = Yii::getLogger();
 
+        if (!$logger instanceof SentryLogger) {
+            return;
+        }
+
         $logger->registerHandler(
             'pekopt\yii2sentry\collectors\DbCollector\DbCommand::internalExecute',
             [$this, 'handleProfileBegin'],
@@ -86,6 +100,10 @@ class DbCollector extends BaseCollector
     protected function attachConnectionEvents(): void
     {
         $logger = Yii::getLogger();
+
+        if (!$logger instanceof SentryLogger) {
+            return;
+        }
 
         $logger->registerHandler(
             'yii\db\Connection::open',
@@ -99,42 +117,65 @@ class DbCollector extends BaseCollector
      */
     protected function enableDbProfiling(): void
     {
-        $db = Yii::$app->get('db');
+        $app = Yii::$app;
+
+        if ($app === null) {
+            return;
+        }
+
+        $db = $app->get('db');
+
+        if (!$db instanceof Connection) {
+            Yii::error(
+                'DbCollector expects the "db" component to be an instance of ' . Connection::class,
+                $this->logCategory
+            );
+
+            return;
+        }
 
         $db->commandClass = DbCommand::class;
-
-        // Enable query profiling if it's not already enabled
-        if (!$db->enableProfiling) {
-            $db->enableProfiling = true;
-        }
+        $db->enableProfiling = true;
     }
 
     protected function attachTransactionEvents(): void
     {
-        Event::on(Connection::class, Connection::EVENT_BEGIN_TRANSACTION, function ($event) {
+        Event::on(Connection::class, Connection::EVENT_BEGIN_TRANSACTION, function (Event $event): void {
+            $connection = $event->sender;
+
+            if (!$connection instanceof Connection) {
+                return;
+            }
+
             $transactionSpan = $this->sentryComponent->startSpan(
                 'Database transaction',
                 SpanOpEnum::DB_TRANSACTION,
                 [
-                    'connection' => get_class($event->sender),
-                    'dsn' => $event->sender->dsn,
+                    'connection' => get_class($connection),
+                    'dsn' => $connection->dsn,
                 ]
             );
 
             if ($transactionSpan) {
-                $connectionHash = spl_object_id($event->sender);
+                $connectionHash = spl_object_id($connection);
                 // Save the transaction span for later use
                 $this->activeSpans['transaction_' . $connectionHash] = $transactionSpan;
             }
 
             $this->addBreadcrumb('Database transaction started', [
-                'connection' => get_class($event->sender),
-                'dsn' => $event->sender->dsn,
+                'connection' => get_class($connection),
+                'dsn' => $connection->dsn,
             ], Breadcrumb::LEVEL_INFO, SpanOpEnum::DB_TRANSACTION);
         });
 
-        Event::on(Connection::class, Connection::EVENT_COMMIT_TRANSACTION, function ($event) {
-            $connectionHash = spl_object_id($event->sender);
+        Event::on(Connection::class, Connection::EVENT_COMMIT_TRANSACTION, function (Event $event): void {
+            $connection = $event->sender;
+
+            if (!$connection instanceof Connection) {
+                return;
+            }
+
+            $connectionHash = spl_object_id($connection);
             $spanKey = 'transaction_' . $connectionHash;
 
             if (isset($this->activeSpans[$spanKey])) {
@@ -148,13 +189,19 @@ class DbCollector extends BaseCollector
             }
 
             $this->addBreadcrumb('Database transaction committed', [
-                'connection' => get_class($event->sender),
-                'dsn' => $event->sender->dsn,
+                'connection' => get_class($connection),
+                'dsn' => $connection->dsn,
             ], Breadcrumb::LEVEL_INFO, SpanOpEnum::DB_TRANSACTION);
         });
 
-        Event::on(Connection::class, Connection::EVENT_ROLLBACK_TRANSACTION, function ($event) {
-            $connectionHash = spl_object_id($event->sender);
+        Event::on(Connection::class, Connection::EVENT_ROLLBACK_TRANSACTION, function (Event $event): void {
+            $connection = $event->sender;
+
+            if (!$connection instanceof Connection) {
+                return;
+            }
+
+            $connectionHash = spl_object_id($connection);
             $spanKey = 'transaction_' . $connectionHash;
 
             if (isset($this->activeSpans[$spanKey])) {
@@ -168,8 +215,8 @@ class DbCollector extends BaseCollector
             }
 
             $this->addBreadcrumb('Database transaction rolled back', [
-                'connection' => get_class($event->sender),
-                'dsn' => $event->sender->dsn,
+                'connection' => get_class($connection),
+                'dsn' => $connection->dsn,
             ], Breadcrumb::LEVEL_WARNING, SpanOpEnum::DB_TRANSACTION);
         });
     }
