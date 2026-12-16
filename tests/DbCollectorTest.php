@@ -237,7 +237,9 @@ final class DbCollectorTest extends TestCase
 
         self::assertSame('yes', $this->sentry->finishedSpans[0]['data']['slow_connection']);
         self::assertSame(Breadcrumb::LEVEL_WARNING, $this->sentry->breadcrumbs[0]['level']);
-        self::assertStringContainsString('(SLOW:', (string) $this->sentry->breadcrumbs[0]['message']);
+        $message = $this->sentry->breadcrumbs[0]['message'];
+        self::assertIsString($message);
+        self::assertStringContainsString('(SLOW:', $message);
     }
 
     public function testProfileHandlersCreateAndFinishSpan(): void
@@ -292,7 +294,9 @@ final class DbCollectorTest extends TestCase
 
         self::assertSame('yes', $this->sentry->finishedSpans[0]['data']['slow_query']);
         self::assertSame(Breadcrumb::LEVEL_WARNING, $this->sentry->breadcrumbs[0]['level']);
-        self::assertStringContainsString('(SLOW:', (string) $this->sentry->breadcrumbs[0]['message']);
+        $message = $this->sentry->breadcrumbs[0]['message'];
+        self::assertIsString($message);
+        self::assertStringContainsString('(SLOW:', $message);
     }
 
     public function testProfileEndWithoutBeginDoesNothing(): void
