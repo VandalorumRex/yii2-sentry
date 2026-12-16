@@ -11,6 +11,7 @@ if (!class_exists('Yii', false)) {
 require_once __DIR__ . '/Support/RecordingSentryComponent.php';
 require_once __DIR__ . '/Support/RecordingTransport.php';
 require_once __DIR__ . '/Support/TestableConsoleCollector.php';
+require_once __DIR__ . '/Support/TestableSentryComponent.php';
 require_once __DIR__ . '/Support/TestableDbCollector.php';
 require_once __DIR__ . '/Support/TestableHttpClientCollector.php';
 require_once __DIR__ . '/Support/TestableLogTarget.php';

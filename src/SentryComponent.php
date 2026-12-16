@@ -52,29 +52,29 @@ class SentryComponent extends Component implements BootstrapInterface
     public float $profilesSampleRate = 1.0;
 
     /**
-     * @var array Additional options for Sentry SDK
+     * @var array<string, mixed> Additional options for Sentry SDK
      */
     public array $options = [];
 
     /**
-     * @var array Tags to add to every event
+     * @var array<string, string> Tags to add to every event
      */
     public array $tags = [];
 
     public string $appId = 'yiiapp';
 
     /**
-     * @var array Configuration of information-gathering classes.
+     * @var array<string, mixed> Configuration of information-gathering classes.
      */
     public array $collectorsConfig = [];
 
     /**
-     * @var BaseCollector[] List of collectors objects
+     * @var CollectorInterface[] List of collectors objects
      */
     public array $collectorsList = [];
 
     /**
-     * @var array Mapping of span IDs to parent spans for hierarchy tracking
+     * @var array<string, Span> Mapping of span IDs to parent spans for hierarchy tracking
      */
     private array $parentSpans = [];
 
@@ -83,7 +83,7 @@ class SentryComponent extends Component implements BootstrapInterface
     /**
      * {@inheritdoc}
      */
-    public function bootstrap($app)
+    public function bootstrap($app): void
     {
         if (!$this->initSentrySdk()) {
             return;
@@ -140,6 +140,7 @@ class SentryComponent extends Component implements BootstrapInterface
             }
         ], $this->options);
 
+        // @phpstan-ignore if.alwaysFalse (runtime constant)
         if (YII_DEBUG) {
             Yii::info('Initializing Sentry with options: ' . json_encode($options), __METHOD__);
         }
@@ -152,14 +153,13 @@ class SentryComponent extends Component implements BootstrapInterface
         return true;
     }
 
+    /**
+     * @param array<string, mixed> $config
+     */
     public function initCollector(array $config): void
     {
         /** @var CollectorInterface $collector */
-        $collector = Yii::createObject(
-            array_merge(
-                $config
-            )
-        );
+        $collector = Yii::createObject($config);
 
         if ($collector->attach($this)) {
             $this->collectorsList[] = $collector;
@@ -168,6 +168,9 @@ class SentryComponent extends Component implements BootstrapInterface
 
     /**
      * Wrap important operation into span
+     *
+     * @param array<string, mixed> $initialData
+     * @return mixed
      */
     public function trace(string $name, callable $callable, ?string $op = null, array $initialData = [])
     {
@@ -256,7 +259,10 @@ class SentryComponent extends Component implements BootstrapInterface
         });
     }
 
-    public function startSpan($name, $op = 'custom', array $data = []): ?Span
+    /**
+     * @param array<string, mixed> $data
+     */
+    public function startSpan(string $name, string $op = 'custom', array $data = []): ?Span
     {
         try {
             $hub = SentrySdk::getCurrentHub();
@@ -274,22 +280,20 @@ class SentryComponent extends Component implements BootstrapInterface
 
             $span = $parentSpan->startChild($context);
 
-            if ($span) {
-                // Save the parent span for later restoration
-                $spanId = (string)$span->getSpanId();
-                $this->parentSpans[$spanId] = $parentSpan;
+            // Save the parent span for later restoration
+            $spanId = (string)$span->getSpanId();
+            $this->parentSpans[$spanId] = $parentSpan;
 
-                if (!empty($data)) {
-                    $span->setData($data);
-                }
-
-                // Make the new span active
-                $hub->configureScope(function (Scope $scope) use ($span) {
-                    $scope->setSpan($span);
-                });
-
-                Yii::debug("Started span: {$name} ({$op}) [ID: {$spanId}]", $this->logCategory ?? 'sentry');
+            if (!empty($data)) {
+                $span->setData($data);
             }
+
+            // Make the new span active
+            $hub->configureScope(function (Scope $scope) use ($span) {
+                $scope->setSpan($span);
+            });
+
+            Yii::debug("Started span: {$name} ({$op}) [ID: {$spanId}]", $this->logCategory ?? 'sentry');
 
             return $span;
         } catch (\Throwable $e) {
@@ -298,6 +302,9 @@ class SentryComponent extends Component implements BootstrapInterface
         }
     }
 
+    /**
+     * @param array<string, mixed> $finalData
+     */
     public function finishSpan(Span $span, array $finalData = [], ?SpanStatus $status = null): void
     {
         try {
@@ -371,6 +378,9 @@ class SentryComponent extends Component implements BootstrapInterface
         return null;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     protected function prepareCollectorsConfig(): array
     {
         $default = [
