@@ -207,8 +207,13 @@ class SentryComponent extends Component implements BootstrapInterface
         }
     }
 
-    public function addBreadcrumb($message, array $data = [], $level = Breadcrumb::LEVEL_INFO, $category = 'default', $logCategory = 'sentry'): bool
-    {
+    public function addBreadcrumb(
+        $message,
+        array $data = [],
+        $level = Breadcrumb::LEVEL_INFO,
+        $category = 'default',
+        $logCategory = 'sentry'
+    ): bool {
         try {
             $hub = SentrySdk::getCurrentHub();
 

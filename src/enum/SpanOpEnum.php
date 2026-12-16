@@ -4,8 +4,8 @@ namespace pekopt\yii2sentry\enum;
 
 class SpanOpEnum
 {
-    const CUSTOM = 'custom';
-    const DB_TRANSACTION = 'db.transaction';
-    const DB_QUERY = 'db.query';
-    const DB_CONNECTION = 'db.connection';
+    public const CUSTOM = 'custom';
+    public const DB_TRANSACTION = 'db.transaction';
+    public const DB_QUERY = 'db.query';
+    public const DB_CONNECTION = 'db.connection';
 }
