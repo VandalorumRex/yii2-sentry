@@ -4,15 +4,8 @@ declare(strict_types=1);
 
 namespace pekopt\yii2sentry\tests;
 
-require_once __DIR__ . '/Support/RecordingSentryComponent.php';
-
-if (!class_exists('Yii', false)) {
-    require_once dirname(__DIR__) . '/vendor/yiisoft/yii2/Yii.php';
-}
-
 use pekopt\yii2sentry\collectors\DbCollector\DbCollector;
 use pekopt\yii2sentry\enum\SpanOpEnum;
-use pekopt\yii2sentry\SentryComponent;
 use PHPUnit\Framework\TestCase;
 use Sentry\Breadcrumb;
 use yii\base\Event;
@@ -168,7 +161,10 @@ final class DbCollectorTest extends TestCase
 
     public function testGetQueryTypeTrimsNullBytesAndVerticalTabs(): void
     {
-        self::assertSame('INSERT', $this->createCollector()->getQueryTypeForTest("\x00\vINSERT INTO users DEFAULT VALUES"));
+        self::assertSame(
+            'INSERT',
+            $this->createCollector()->getQueryTypeForTest("\x00\vINSERT INTO users DEFAULT VALUES")
+        );
     }
 
     /**
@@ -203,23 +199,5 @@ final class DbCollectorTest extends TestCase
     private function createConnection(string $dsn): Connection
     {
         return new Connection(['dsn' => $dsn]);
-    }
-}
-
-final class TestableDbCollector extends DbCollector
-{
-    public function setSentryComponentForTest(SentryComponent $sentryComponent): void
-    {
-        $this->sentryComponent = $sentryComponent;
-    }
-
-    public function attachTransactionEventsForTest(): void
-    {
-        $this->attachTransactionEvents();
-    }
-
-    public function getQueryTypeForTest(string $sql): string
-    {
-        return $this->getQueryType($sql);
     }
 }

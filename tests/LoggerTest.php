@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace pekopt\yii2sentry\tests;
 
-if (!class_exists('Yii', false)) {
-    require_once dirname(__DIR__) . '/vendor/yiisoft/yii2/Yii.php';
-}
-
 use pekopt\yii2sentry\Logger as SentryLogger;
 use PHPUnit\Framework\TestCase;
 use Yii;
@@ -111,7 +107,8 @@ final class LoggerTest extends TestCase
     {
         $message = $logger->messages[$index] ?? null;
 
-        if (!is_array($message)
+        if (
+            !is_array($message)
             || !isset($message[0], $message[1], $message[2])
             || !is_string($message[0])
             || !is_int($message[1])
