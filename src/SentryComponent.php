@@ -250,7 +250,12 @@ class SentryComponent extends Component implements BootstrapInterface
         SentrySdk::getCurrentHub()->configureScope(function (Scope $scope) {
             $scope->setTag('yii_version', Yii::getVersion());
             $scope->setTag('php_version', PHP_VERSION);
-            $scope->setTag('app_id', $this->appId ?: Yii::$app->id);
+
+            $appId = $this->appId;
+            if ($appId === '' && Yii::$app !== null) {
+                $appId = Yii::$app->id;
+            }
+            $scope->setTag('app_id', $appId);
 
             foreach ($this->collectorsList as $collector) {
                 $collector->setTags($scope);
@@ -378,10 +383,13 @@ class SentryComponent extends Component implements BootstrapInterface
             // Format changed in Composer 2.0
             $packages = isset($installed['packages']) && is_array($installed['packages']) ? $installed['packages'] : $installed;
 
+            $app = Yii::$app;
+            $appId = $app !== null ? $app->id : null;
+
             // Try to find the main package
             foreach ($packages as $package) {
-                if (isset($package['name']) && $package['name'] === Yii::$app->id) {
-                    return isset($package['version']) ? $package['version'] : null;
+                if ($appId !== null && isset($package['name']) && $package['name'] === $appId) {
+                    return isset($package['version']) && is_string($package['version']) ? $package['version'] : null;
                 }
             }
         }
