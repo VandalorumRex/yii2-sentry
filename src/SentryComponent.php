@@ -63,6 +63,8 @@ class SentryComponent extends Component implements BootstrapInterface
 
     public string $appId = 'yiiapp';
 
+    public string $logCategory = 'sentry';
+
     /**
      * @var array<string, mixed> Configuration of information-gathering classes.
      */
@@ -126,6 +128,7 @@ class SentryComponent extends Component implements BootstrapInterface
             return false;
         }
 
+        /** @var array<string, mixed> $options */
         $options = array_merge_recursive([
             'dsn' => $this->dsn,
             'environment' => $this->environment,
