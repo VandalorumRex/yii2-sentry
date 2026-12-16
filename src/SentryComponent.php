@@ -358,17 +358,25 @@ class SentryComponent extends Component implements BootstrapInterface
     protected function getRelease()
     {
         // Try to get release from environment variable
-        if (getenv('SENTRY_RELEASE')) {
-            return getenv('SENTRY_RELEASE');
+        $release = getenv('SENTRY_RELEASE');
+        if (is_string($release) && $release !== '') {
+            return $release;
         }
 
         // Try to get from composer installed.json if available
         $composerInstalledPath = Yii::getAlias('@vendor/composer/installed.json');
         if (file_exists($composerInstalledPath)) {
-            $installed = json_decode(file_get_contents($composerInstalledPath), true);
+            $content = file_get_contents($composerInstalledPath);
+            if ($content === false) {
+                return null;
+            }
+            $installed = json_decode($content, true);
+            if (!is_array($installed)) {
+                return null;
+            }
 
             // Format changed in Composer 2.0
-            $packages = isset($installed['packages']) ? $installed['packages'] : $installed;
+            $packages = isset($installed['packages']) && is_array($installed['packages']) ? $installed['packages'] : $installed;
 
             // Try to find the main package
             foreach ($packages as $package) {
