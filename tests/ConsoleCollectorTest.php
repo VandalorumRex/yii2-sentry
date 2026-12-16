@@ -90,6 +90,27 @@ final class ConsoleCollectorTest extends TestCase
         ], $params);
     }
 
+    public function testSanitizeParamsPreservesIntKeysAndHidesSensitiveValues(): void
+    {
+        $params = $this->collector->sanitizeParamsForTest([
+            0 => 'first',
+            'password' => 'secret',
+            'nested' => [
+                0 => 'ok',
+                'token' => 'abc',
+            ],
+        ]);
+
+        self::assertSame([
+            0 => 'first',
+            'password' => '[HIDDEN]',
+            'nested' => [
+                0 => 'ok',
+                'token' => '[HIDDEN]',
+            ],
+        ], $params);
+    }
+
     public function testSetTagsSetsConsoleType(): void
     {
         $scope = new Scope();

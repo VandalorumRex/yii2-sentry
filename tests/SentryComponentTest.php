@@ -169,6 +169,15 @@ final class SentryComponentTest extends TestCase
         self::assertSame('ok', $result);
     }
 
+    public function testInitCollectorThrowsOnMissingClass(): void
+    {
+        $component = new TestableSentryComponent();
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Collector config must contain a class string.');
+        $component->initCollector([]);
+    }
+
     /**
      * @param mixed $value
      */
