@@ -137,7 +137,7 @@ class ConsoleCollector extends BaseCollector
             // Update transaction name with specific command
             $this->transaction->setName($commandName);
 
-            $request = Yii::$app->request;
+            $request = Yii::$app !== null ? Yii::$app->request : null;
             $params = $request instanceof \yii\console\Request ? $request->getParams() : [];
 
             $this->commandData = [

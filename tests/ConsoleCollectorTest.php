@@ -260,7 +260,11 @@ final class ConsoleCollectorTest extends TestCase
         };
         $request->params = $params;
 
-        \Yii::$app->set('request', $request);
+        $app = \Yii::$app;
+        if ($app === null) {
+            throw new \RuntimeException('Yii application was not initialized.');
+        }
+        $app->set('request', $request);
     }
 
     private function createController(): Controller
