@@ -1,5 +1,5 @@
 parameters:
-    level: 2
+    level: 10
     phpVersion: 80600
     bootstrapFiles:
         - vendor/yiisoft/yii2/Yii.php
