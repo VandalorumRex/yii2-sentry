@@ -22,7 +22,6 @@ use yii\web\User;
  */
 class RequestCollector extends BaseCollector
 {
-
     public bool $captureUser = true;
 
     /**
@@ -88,7 +87,7 @@ class RequestCollector extends BaseCollector
         return true;
     }
 
-    function setTags(Scope $scope): void
+    public function setTags(Scope $scope): void
     {
         $request = Yii::$app->getRequest();
 
@@ -395,11 +394,13 @@ class RequestCollector extends BaseCollector
         foreach ($headers as $name => $value) {
             $lowerName = strtolower($name);
 
-            if (in_array($lowerName, $sensitiveHeaders) ||
+            if (
+                in_array($lowerName, $sensitiveHeaders) ||
                 strpos($lowerName, 'secret') !== false ||
                 strpos($lowerName, 'password') !== false ||
                 strpos($lowerName, 'token') !== false ||
-                strpos($lowerName, 'auth') !== false) {
+                strpos($lowerName, 'auth') !== false
+            ) {
                 $sanitized[$name] = '[HIDDEN]';
             } else {
                 $sanitized[$name] = $value;
@@ -442,13 +443,15 @@ class RequestCollector extends BaseCollector
         foreach ($data as $key => $value) {
             $lowerKey = strtolower($key);
 
-            if (in_array($lowerKey, $sensitiveKeys) ||
+            if (
+                in_array($lowerKey, $sensitiveKeys) ||
                 strpos($lowerKey, 'password') !== false ||
                 strpos($lowerKey, 'token') !== false ||
                 strpos($lowerKey, 'secret') !== false ||
                 strpos($lowerKey, 'auth') !== false ||
                 strpos($lowerKey, 'credit') !== false ||
-                strpos($lowerKey, 'card') !== false) {
+                strpos($lowerKey, 'card') !== false
+            ) {
                 $sanitized[$key] = '[HIDDEN]';
             } elseif (is_array($value)) {
                 $sanitized[$key] = $this->sanitizeData($value);
