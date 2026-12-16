@@ -1,0 +1,11 @@
+parameters:
+    level: 10
+    phpVersion: 80600
+    bootstrapFiles:
+        - vendor/yiisoft/yii2/Yii.php
+    paths:
+        - src
+        - tests
+    tmpDir: runtime/phpstan
+    excludePaths:
+        - tests/Fixtures

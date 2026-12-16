@@ -52,29 +52,31 @@ class SentryComponent extends Component implements BootstrapInterface
     public float $profilesSampleRate = 1.0;
 
     /**
-     * @var array Additional options for Sentry SDK
+     * @var array<string, mixed> Additional options for Sentry SDK
      */
     public array $options = [];
 
     /**
-     * @var array Tags to add to every event
+     * @var array<string, string> Tags to add to every event
      */
     public array $tags = [];
 
     public string $appId = 'yiiapp';
 
+    public string $logCategory = 'sentry';
+
     /**
-     * @var array Configuration of information-gathering classes.
+     * @var array<string, mixed> Configuration of information-gathering classes.
      */
     public array $collectorsConfig = [];
 
     /**
-     * @var BaseCollector[] List of collectors objects
+     * @var CollectorInterface[] List of collectors objects
      */
     public array $collectorsList = [];
 
     /**
-     * @var array Mapping of span IDs to parent spans for hierarchy tracking
+     * @var array<string, Span> Mapping of span IDs to parent spans for hierarchy tracking
      */
     private array $parentSpans = [];
 
@@ -82,6 +84,7 @@ class SentryComponent extends Component implements BootstrapInterface
 
     /**
      * {@inheritdoc}
+     * @return void
      */
     public function bootstrap($app)
     {
@@ -105,6 +108,10 @@ class SentryComponent extends Component implements BootstrapInterface
         }
 
         foreach ($collectorConfig as $config) {
+            if (!is_array($config)) {
+                continue;
+            }
+            /** @var array<string, mixed> $config */
             $this->initCollector($config);
         }
 
@@ -122,6 +129,7 @@ class SentryComponent extends Component implements BootstrapInterface
             return false;
         }
 
+        /** @var array<string, mixed> $options */
         $options = array_merge_recursive([
             'dsn' => $this->dsn,
             'environment' => $this->environment,
@@ -140,6 +148,7 @@ class SentryComponent extends Component implements BootstrapInterface
             }
         ], $this->options);
 
+        // @phpstan-ignore if.alwaysFalse (runtime constant)
         if (YII_DEBUG) {
             Yii::info('Initializing Sentry with options: ' . json_encode($options), __METHOD__);
         }
@@ -152,14 +161,23 @@ class SentryComponent extends Component implements BootstrapInterface
         return true;
     }
 
+    /**
+     * @param array<string, mixed> $config
+     */
     public function initCollector(array $config): void
     {
-        /** @var CollectorInterface $collector */
-        $collector = Yii::createObject(
-            array_merge(
-                $config
-            )
-        );
+        $class = $config['class'] ?? null;
+        if (!is_string($class) || $class === '') {
+            throw new \InvalidArgumentException('Collector config must contain a class string.');
+        }
+
+        // Pass the whole config so its keys become collector properties. createObject($class, $params)
+        // would hand them to the constructor as arguments, where BaseObject drops them.
+        /** @var array{class: class-string} $config */
+        $collector = Yii::createObject($config);
+        if (!$collector instanceof CollectorInterface) {
+            throw new \InvalidArgumentException('Collector must implement ' . CollectorInterface::class);
+        }
 
         if ($collector->attach($this)) {
             $this->collectorsList[] = $collector;
@@ -168,6 +186,9 @@ class SentryComponent extends Component implements BootstrapInterface
 
     /**
      * Wrap important operation into span
+     *
+     * @param array<string, mixed> $initialData
+     * @return mixed
      */
     public function trace(string $name, callable $callable, ?string $op = null, array $initialData = [])
     {
@@ -207,8 +228,21 @@ class SentryComponent extends Component implements BootstrapInterface
         }
     }
 
-    public function addBreadcrumb($message, array $data = [], $level = Breadcrumb::LEVEL_INFO, $category = 'default', $logCategory = 'sentry'): bool
-    {
+    /**
+     * @param array<string, mixed> $data
+     */
+    public function addBreadcrumb(
+        ?string $message,
+        array $data = [],
+        ?string $level = Breadcrumb::LEVEL_INFO,
+        ?string $category = 'default',
+        ?string $logCategory = 'sentry'
+    ): bool {
+        // 1.0.x accepted untyped values here; keep null working (it used to mean "default").
+        $level = $level ?? Breadcrumb::LEVEL_INFO;
+        $category = $category ?? 'default';
+        $logCategory = $logCategory ?? 'sentry';
+
         try {
             $hub = SentrySdk::getCurrentHub();
 
@@ -236,7 +270,12 @@ class SentryComponent extends Component implements BootstrapInterface
         SentrySdk::getCurrentHub()->configureScope(function (Scope $scope) {
             $scope->setTag('yii_version', Yii::getVersion());
             $scope->setTag('php_version', PHP_VERSION);
-            $scope->setTag('app_id', $this->appId ?: Yii::$app->id);
+
+            $appId = $this->appId;
+            if ($appId === '' && Yii::$app !== null) {
+                $appId = Yii::$app->id;
+            }
+            $scope->setTag('app_id', $appId);
 
             foreach ($this->collectorsList as $collector) {
                 $collector->setTags($scope);
@@ -248,14 +287,19 @@ class SentryComponent extends Component implements BootstrapInterface
         });
     }
 
-    public function startSpan($name, $op = 'custom', array $data = []): ?Span
+    /**
+     * @param array<string, mixed> $data
+     */
+    public function startSpan(?string $name, ?string $op = 'custom', array $data = []): ?Span
     {
+        $op = $op ?? SpanOpEnum::CUSTOM;
+
         try {
             $hub = SentrySdk::getCurrentHub();
             $parentSpan = $hub->getSpan();
 
             if ($parentSpan === null) {
-                Yii::error("Failed to create span: parent span not found", $this->logCategory ?? 'sentry');
+                Yii::error("Failed to create span: parent span not found", $this->logCategory);
 
                 return null;
             }
@@ -266,30 +310,31 @@ class SentryComponent extends Component implements BootstrapInterface
 
             $span = $parentSpan->startChild($context);
 
-            if ($span) {
-                // Save the parent span for later restoration
-                $spanId = (string)$span->getSpanId();
-                $this->parentSpans[$spanId] = $parentSpan;
+            // Save the parent span for later restoration
+            $spanId = (string)$span->getSpanId();
+            $this->parentSpans[$spanId] = $parentSpan;
 
-                if (!empty($data)) {
-                    $span->setData($data);
-                }
-
-                // Make the new span active
-                $hub->configureScope(function (Scope $scope) use ($span) {
-                    $scope->setSpan($span);
-                });
-
-                Yii::debug("Started span: {$name} ({$op}) [ID: {$spanId}]", $this->logCategory ?? 'sentry');
+            if (!empty($data)) {
+                $span->setData($data);
             }
+
+            // Make the new span active
+            $hub->configureScope(function (Scope $scope) use ($span) {
+                $scope->setSpan($span);
+            });
+
+            Yii::debug("Started span: {$name} ({$op}) [ID: {$spanId}]", $this->logCategory);
 
             return $span;
         } catch (\Throwable $e) {
-            Yii::error("Failed to create span: " . $e->getMessage(), $this->logCategory ?? 'sentry');
+            Yii::error("Failed to create span: " . $e->getMessage(), $this->logCategory);
             return null;
         }
     }
 
+    /**
+     * @param array<string, mixed> $finalData
+     */
     public function finishSpan(Span $span, array $finalData = [], ?SpanStatus $status = null): void
     {
         try {
@@ -323,12 +368,12 @@ class SentryComponent extends Component implements BootstrapInterface
                 // Clean up
                 unset($this->parentSpans[$spanId]);
 
-                Yii::debug("Finished span [ID: {$spanId}] and restored parent span", $this->logCategory ?? 'sentry');
+                Yii::debug("Finished span [ID: {$spanId}] and restored parent span", $this->logCategory);
             } else {
-                Yii::debug("Finished span [ID: {$spanId}] (no parent to restore)", $this->logCategory ?? 'sentry');
+                Yii::debug("Finished span [ID: {$spanId}] (no parent to restore)", $this->logCategory);
             }
         } catch (\Throwable $e) {
-            Yii::error("Failed to finish span: " . $e->getMessage(), $this->logCategory ?? 'sentry');
+            Yii::error("Failed to finish span: " . $e->getMessage(), $this->logCategory);
         }
     }
 
@@ -340,22 +385,38 @@ class SentryComponent extends Component implements BootstrapInterface
     protected function getRelease()
     {
         // Try to get release from environment variable
-        if (getenv('SENTRY_RELEASE')) {
-            return getenv('SENTRY_RELEASE');
+        $release = getenv('SENTRY_RELEASE');
+        if (is_string($release) && $release !== '') {
+            return $release;
         }
 
         // Try to get from composer installed.json if available
         $composerInstalledPath = Yii::getAlias('@vendor/composer/installed.json');
         if (file_exists($composerInstalledPath)) {
-            $installed = json_decode(file_get_contents($composerInstalledPath), true);
+            $content = file_get_contents($composerInstalledPath);
+            if ($content === false) {
+                return null;
+            }
+            $installed = json_decode($content, true);
+            if (!is_array($installed)) {
+                return null;
+            }
 
             // Format changed in Composer 2.0
-            $packages = isset($installed['packages']) ? $installed['packages'] : $installed;
+            $packages = isset($installed['packages']) && is_array($installed['packages'])
+                ? $installed['packages'] : $installed;
+
+            $app = Yii::$app;
+            $appId = $app !== null ? $app->id : null;
 
             // Try to find the main package
             foreach ($packages as $package) {
-                if (isset($package['name']) && $package['name'] === Yii::$app->id) {
-                    return isset($package['version']) ? $package['version'] : null;
+                if (!is_array($package)) {
+                    continue;
+                }
+                if ($appId !== null && isset($package['name']) && $package['name'] === $appId) {
+                    $version = $package['version'] ?? null;
+                    return is_string($version) ? $version : null;
                 }
             }
         }
@@ -363,6 +424,9 @@ class SentryComponent extends Component implements BootstrapInterface
         return null;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     protected function prepareCollectorsConfig(): array
     {
         $default = [
@@ -398,9 +462,11 @@ class SentryComponent extends Component implements BootstrapInterface
             if ($config === false) {
                 unset($merged[$key]); // Disable collector
             } elseif (is_array($config) && array_key_exists($key, $merged)) {
+                $base = $merged[$key];
+                $baseConfig = is_array($base) ? $base : [];
                 // Use Yii2's ArrayHelper to merge configurations
                 // This automatically handles ReplaceArrayValue and UnsetArrayValue objects
-                $merged[$key] = ArrayHelper::merge($merged[$key], $config);
+                $merged[$key] = ArrayHelper::merge($baseConfig, $config);
             } elseif (!isset($merged[$key])) {
                 $merged[$key] = $config; // Add custom collector
             }
@@ -411,7 +477,8 @@ class SentryComponent extends Component implements BootstrapInterface
 
     protected function checkShouldSample(): bool
     {
-        $randomValue = mt_rand(0, 100);
+        // 1..100, so 0% never samples and 100% always does (0..100 sampled 0% about 1 time in 101).
+        $randomValue = mt_rand(1, 100);
 
         return $randomValue <= $this->tracesSampleRatePercent;
     }

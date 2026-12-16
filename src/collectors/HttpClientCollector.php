@@ -4,10 +4,12 @@ namespace pekopt\yii2sentry\collectors;
 
 use pekopt\yii2sentry\SentryComponent;
 use Sentry\Breadcrumb;
+use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanStatus;
 use Yii;
 use yii\base\Event;
 use yii\httpclient\Request;
+use yii\httpclient\RequestEvent;
 use yii\httpclient\Response;
 
 /**
@@ -16,22 +18,22 @@ use yii\httpclient\Response;
 class HttpClientCollector extends BaseCollector
 {
     /**
-     * @var array Array to store request start times
+     * @var array<int, float> Array to store request start times
      */
     private array $requestTimes = [];
 
     /**
-     * @var array Stores spans for each request by its identifier
+     * @var array<int, Span> Stores spans for each request by its identifier
      */
     private array $requestSpans = [];
 
     /**
-     * @var array Stores sanitized URLs for each request
+     * @var array<int, string> Stores sanitized URLs for each request
      */
     private array $sanitizedUrls = [];
 
     /**
-     * @var array URL patterns that should be sanitized (regex patterns)
+     * @var array<string, string> URL patterns that should be sanitized (regex patterns)
      * For example: [
      *   '|https://api\.telegram\.org/bot([^/]+)/|' => 'https://api.telegram.org/bot[HIDDEN]/'
      * ]
@@ -47,15 +49,13 @@ class HttpClientCollector extends BaseCollector
 
         // Check yii2-httpclient if it's available
         if (class_exists('yii\httpclient\Client')) {
-            Event::on(Request::class, Request::EVENT_BEFORE_SEND, function ($event) {
-                $this->startRequestTimer($event->sender);
+            Event::on(Request::class, Request::EVENT_BEFORE_SEND, function (RequestEvent $event): void {
+                $this->startRequestTimer($event->request);
             });
 
             // For successful responses
-            Event::on(Request::class, Request::EVENT_AFTER_SEND, function ($event) {
-                // $event->data contains the response, but may be null in case of error
-                $response = $event->data ?? null;
-                $this->endRequestTimer($event->sender, $response);
+            Event::on(Request::class, Request::EVENT_AFTER_SEND, function (RequestEvent $event): void {
+                $this->endRequestTimer($event->request, $event->response);
             });
         }
 
@@ -85,7 +85,7 @@ class HttpClientCollector extends BaseCollector
             [
                 'url' => $sanitizedUrl,
                 'method' => $method,
-                'headers' => $this->sanitizeHeaders((array)$request->getHeaders()),
+                'headers' => $this->sanitizeHeaders($request->getHeaders()->toArray()),
             ]
         );
 
@@ -104,8 +104,9 @@ class HttpClientCollector extends BaseCollector
      *
      * @param Request $request The HTTP request
      * @param Response|null $response The HTTP response (may be null on error)
+     * @return void
      */
-    protected function endRequestTimer(Request $request, $response = null)
+    protected function endRequestTimer(Request $request, ?Response $response = null)
     {
         $hash = spl_object_id($request);
 
@@ -121,6 +122,12 @@ class HttpClientCollector extends BaseCollector
             : $this->sanitizeUrl($this->getRequestUrl($request));
 
         $method = $request->getMethod();
+
+        // A request that failed inside batchSend() still fires afterSend, with a Response that has no
+        // status line. Treat it like no response at all instead of letting getStatusCode() throw.
+        if ($response !== null && !$response->getHeaders()->has('http-code')) {
+            $response = null;
+        }
 
         // Get status code if response is available
         $statusCode = $response !== null ? $response->getStatusCode() : 0;
@@ -189,21 +196,7 @@ class HttpClientCollector extends BaseCollector
     protected function getRequestUrl(Request $request)
     {
         try {
-            $url = $request->getUrl();
-
-            // If it's already a full URL, return it
-            if (filter_var($url, FILTER_VALIDATE_URL)) {
-                return $url;
-            }
-
-            // Otherwise construct the full URL from the client's base URL
-            $client = $request->getClient();
-            if ($client) {
-                $baseUrl = $client->getConfig('baseUrl', '');
-                return rtrim($baseUrl, '/') . '/' . ltrim($url, '/');
-            }
-
-            return $url; // Return as is if we can't build the full URL
+            return $request->getFullUrl();
         } catch (\Exception $e) {
             // If an error occurs when getting the URL, return a safe value
             return '[unable to determine URL]';
@@ -218,29 +211,55 @@ class HttpClientCollector extends BaseCollector
      */
     protected function sanitizeUrl(string $url): string
     {
-        if (empty($this->urlMaskPatterns)) {
-            return $url;
-        }
+        $url = $this->hideUrlCredentials($url);
 
         foreach ($this->urlMaskPatterns as $pattern => $replacement) {
-            $url = preg_replace($pattern, $replacement, $url);
+            $sanitized = preg_replace($pattern, $replacement, $url);
+
+            if ($sanitized !== null) {
+                $url = $sanitized;
+            }
         }
 
         return $url;
     }
 
     /**
+     * Hides credentials that commonly sit in URLs before they reach Sentry:
+     * user:password@, query-string values (names are kept) and Telegram bot tokens
+     * (https://api.telegram.org/bot<id>:<token>/...), which usually come from a client's baseUrl.
+     */
+    protected function hideUrlCredentials(string $url): string
+    {
+        $url = (string) preg_replace('#^([a-z][a-z0-9+.-]*://)[^/?\#@]*@#i', '$1', $url);
+
+        $url = (string) preg_replace_callback(
+            '#\?([^\#]*)#',
+            /** @param array<array-key, string> $match */
+            static function (array $match): string {
+                $pairs = [];
+                foreach (explode('&', $match[1]) as $pair) {
+                    $name = explode('=', $pair, 2)[0];
+                    $pairs[] = $name === '' ? $pair : $name . '=[HIDDEN]';
+                }
+
+                return '?' . implode('&', $pairs);
+            },
+            $url,
+            1
+        );
+
+        return (string) preg_replace('#/bot\d+:[A-Za-z0-9_-]+#', '/bot[HIDDEN]', $url);
+    }
+
+    /**
      * Sanitizes HTTP headers to remove sensitive information
      *
-     * @param array $headers The HTTP headers
-     * @return array
+     * @param array<array-key, mixed> $headers The HTTP headers
+     * @return array<array-key, mixed>
      */
-    protected function sanitizeHeaders($headers)
+    protected function sanitizeHeaders(array $headers)
     {
-        if (!is_array($headers)) {
-            return [];
-        }
-
         $sensitiveHeaders = [
             'authorization',
             'cookie',
@@ -257,13 +276,15 @@ class HttpClientCollector extends BaseCollector
         $sanitized = [];
 
         foreach ($headers as $name => $value) {
-            $lowerName = strtolower($name);
+            $lowerName = strtolower((string) $name);
 
-            if (in_array($lowerName, $sensitiveHeaders) ||
+            if (
+                in_array($lowerName, $sensitiveHeaders) ||
                 strpos($lowerName, 'secret') !== false ||
                 strpos($lowerName, 'password') !== false ||
                 strpos($lowerName, 'token') !== false ||
-                strpos($lowerName, 'auth') !== false) {
+                strpos($lowerName, 'auth') !== false
+            ) {
                 $sanitized[$name] = '[HIDDEN]';
             } else {
                 $sanitized[$name] = $value;

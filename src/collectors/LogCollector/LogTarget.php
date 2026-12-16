@@ -12,16 +12,31 @@ use yii\log\Target;
 
 class LogTarget extends Target
 {
+    /**
+     * @var array<int, array{
+     *     0: mixed,
+     *     1: int,
+     *     2: string,
+     *     3: float,
+     *     4: array<int, array<string, mixed>>,
+     *     5?: int
+     * }>
+     */
+    public $messages = [];
+
+    /** @var string[] */
     public $except = ['yii\web\HttpException:404'];
 
+    /** @var string[] */
     public $logVars = ['_GET', '_POST', '_COOKIE', '_SESSION'];
+
     /**
-     * @var array Key-value pairs of message pattern => excluded status
+     * @var array<string, bool> Key-value pairs of message pattern => excluded status
      */
     public array $exceptMessages = [];
 
     /**
-     * @var array Mapping of Yii log levels to Sentry Severity levels
+     * @var array<int, Severity> Mapping of Yii log levels to Sentry Severity levels
      */
     protected array $levelMap = [];
 
@@ -64,7 +79,13 @@ class LogTarget extends Target
     /**
      * Exports a single log message to Sentry
      *
-     * @param array $message The log message
+     * @param array{
+     *     0: mixed,
+     *     1: int,
+     *     2: string,
+     *     3: float,
+     *     4: array<int, array<string, mixed>>
+     * } $message The log message
      */
     protected function exportMessage($message): void
     {
@@ -76,7 +97,7 @@ class LogTarget extends Target
         }
 
         // Skip message if the message matches an excluded pattern
-        if ($this->isMessageExcluded($text)) {
+        if ($this->isLogMessageExcluded($text)) {
             return;
         }
 
@@ -101,8 +122,8 @@ class LogTarget extends Target
             return;
         }
 
-        // If it's an array or object, convert it to a string representation
-        if (is_array($text) || is_object($text)) {
+        // If it's not a string, convert it to a string representation
+        if (!is_string($text)) {
             $text = print_r($text, true);
         }
 
@@ -118,7 +139,12 @@ class LogTarget extends Target
      * Captures an exception and sends it to Sentry
      *
      * @param Throwable $exception The exception to capture
-     * @param array $options Additional options
+     * @param array{
+     *     level?: Severity,
+     *     logger?: string,
+     *     timestamp?: float,
+     *     extra?: array<string, mixed>
+     * } $options Additional options
      */
     protected function captureException(Throwable $exception, array $options = []): void
     {
@@ -149,8 +175,13 @@ class LogTarget extends Target
      * Captures a message and sends it to Sentry
      *
      * @param string $message The message to capture
-     * @param Severity $level The severity level
-     * @param array $options Additional options
+     * @param Severity|null $level The severity level
+     * @param array{
+     *     logger?: string,
+     *     timestamp?: float,
+     *     extra?: array<string, mixed>,
+     *     tags?: array<string, string>
+     * } $options Additional options
      */
     protected function captureMessage(string $message, ?Severity $level = null, array $options = []): void
     {
@@ -201,8 +232,8 @@ class LogTarget extends Target
     /**
      * Formats the stack traces into a readable format
      *
-     * @param array $traces The stack traces
-     * @return array
+     * @param array<int, array<string, mixed>> $traces The stack traces
+     * @return array<int, array<string, mixed>>
      */
     protected function formatTraces(array $traces): array
     {
@@ -238,17 +269,39 @@ class LogTarget extends Target
     }
 
     /**
+     * Checks if a log message (string, Throwable or any other payload) matches an excluded pattern.
+     * A Throwable is checked by its message and by its string form (class, message, trace), which is
+     * what 1.0.x matched, so patterns that name the exception class keep working.
+     *
+     * @param mixed $message The log message
+     */
+    protected function isLogMessageExcluded($message): bool
+    {
+        if ($message instanceof Throwable) {
+            $texts = [$message->getMessage(), (string) $message];
+        } elseif (is_string($message)) {
+            $texts = [$message];
+        } else {
+            $texts = [print_r($message, true)];
+        }
+
+        foreach ($texts as $text) {
+            if ($this->isMessageExcluded($text)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Checks if a message matches an excluded pattern
      *
-     * @param string $message The log message
+     * @param string $message The log message as text
      * @return bool
      */
     protected function isMessageExcluded(string $message): bool
     {
-        if ($message instanceof Throwable) {
-            $message = $message->getMessage();
-        }
-
         foreach ($this->exceptMessages as $pattern => $excluded) {
             if ($excluded && preg_match($pattern, $message)) {
                 return true;

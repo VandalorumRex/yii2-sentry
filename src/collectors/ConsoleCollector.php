@@ -10,6 +10,7 @@ use Sentry\Tracing\SpanStatus;
 use Sentry\Tracing\Transaction;
 use Sentry\Tracing\TransactionContext;
 use Yii;
+use yii\base\ActionEvent;
 use yii\base\Event;
 use yii\console\Application;
 use yii\console\Controller;
@@ -26,12 +27,12 @@ class ConsoleCollector extends BaseCollector
     private $commandStartTime;
 
     /**
-     * @var array Command data to be sent to Sentry
+     * @var array<string, mixed> Command data to be sent to Sentry
      */
     private $commandData = [];
 
     /**
-     * @var \Sentry\Tracing\Transaction Transaction for this command
+     * @var \Sentry\Tracing\Transaction|null Transaction for this command
      */
     private $transaction;
 
@@ -53,7 +54,7 @@ class ConsoleCollector extends BaseCollector
         $this->transaction = $this->startGenericTransaction();
 
         // Update transaction with specific command details when available
-        Event::on(Controller::class, Controller::EVENT_BEFORE_ACTION, function ($event) {
+        Event::on(Controller::class, Controller::EVENT_BEFORE_ACTION, function (ActionEvent $event) {
             $this->updateTransactionWithCommandInfo($event);
         });
 
@@ -64,15 +65,15 @@ class ConsoleCollector extends BaseCollector
         return true;
     }
 
-    function setTags(Scope $scope): void
+    public function setTags(Scope $scope): void
     {
         $scope->setTag('type', 'console');
-        
+
         if ($this->commandData) {
-            if (isset($this->commandData['command'])) {
+            if (isset($this->commandData['command']) && is_string($this->commandData['command'])) {
                 $scope->setTag('console.command', $this->commandData['command']);
             }
-            if (isset($this->commandData['action'])) {
+            if (isset($this->commandData['action']) && is_string($this->commandData['action'])) {
                 $scope->setTag('console.action', $this->commandData['action']);
             }
         }
@@ -97,11 +98,6 @@ class ConsoleCollector extends BaseCollector
 
             $transaction = SentrySdk::getCurrentHub()->startTransaction($context);
 
-            if (!$transaction) {
-                Yii::error('Failed to start generic console transaction', $this->logCategory);
-                return null;
-            }
-
             // Make transaction active immediately so early DB queries can attach
             SentrySdk::getCurrentHub()->configureScope(function (Scope $scope) use ($transaction) {
                 $scope->setSpan($transaction);
@@ -119,7 +115,7 @@ class ConsoleCollector extends BaseCollector
     /**
      * Updates the transaction with specific command information once available
      *
-     * @param Event $event
+     * @param \yii\base\ActionEvent $event
      */
     protected function updateTransactionWithCommandInfo($event): void
     {
@@ -131,7 +127,7 @@ class ConsoleCollector extends BaseCollector
             $controller = $event->sender;
             $action = $event->action;
 
-            if (!$controller || !$action) {
+            if (!$controller instanceof Controller) {
                 return;
             }
 
@@ -141,12 +137,16 @@ class ConsoleCollector extends BaseCollector
             // Update transaction name with specific command
             $this->transaction->setName($commandName);
 
+            $request = Yii::$app !== null ? Yii::$app->request : null;
+            $rawParams = $request instanceof \yii\console\Request ? $request->getParams() : [];
+            $params = $this->normalizeParams($rawParams);
+
             $this->commandData = [
                 'command' => $controller->id,
                 'action' => $action->id,
                 'route' => $shortName,
                 'class' => get_class($controller),
-                'params' => Yii::$app->request->getParams(),
+                'params' => $params,
                 'start_time' => $this->commandStartTime,
             ];
 
@@ -154,7 +154,7 @@ class ConsoleCollector extends BaseCollector
                 'command' => $shortName,
                 'action' => $action->id,
                 'controller' => get_class($controller),
-                'params' => $this->sanitizeParams(Yii::$app->request->getParams()),
+                'params' => $this->sanitizeParams($params),
             ]);
 
             $this->addBreadcrumb(
@@ -175,6 +175,7 @@ class ConsoleCollector extends BaseCollector
 
     /**
      * Finishes the command tracking and records the command duration
+     * @return void
      */
     protected function finishCommandTracking()
     {
@@ -223,8 +224,8 @@ class ConsoleCollector extends BaseCollector
     /**
      * Sanitizes parameters to remove sensitive information
      *
-     * @param array $params The parameters to sanitize
-     * @return array
+     * @param array<string, mixed> $params The parameters to sanitize
+     * @return array<string, mixed>
      */
     protected function sanitizeParams($params)
     {
@@ -247,19 +248,35 @@ class ConsoleCollector extends BaseCollector
         foreach ($params as $key => $value) {
             $lowerKey = strtolower((string)$key);
 
-            if (in_array($lowerKey, $sensitiveKeys) ||
+            if (
+                in_array($lowerKey, $sensitiveKeys) ||
                 strpos($lowerKey, 'password') !== false ||
                 strpos($lowerKey, 'token') !== false ||
-                strpos($lowerKey, 'secret') !== false) {
+                strpos($lowerKey, 'secret') !== false
+            ) {
                 $sanitized[$key] = '[HIDDEN]';
             } elseif (is_array($value)) {
-                $sanitized[$key] = $this->sanitizeParams($value);
+                $sanitized[$key] = $this->sanitizeParams($this->normalizeParams($value));
             } else {
                 $sanitized[$key] = $value;
             }
         }
 
         return $sanitized;
+    }
+
+    /**
+     * @param array<mixed, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function normalizeParams(array $params): array
+    {
+        $normalized = [];
+        foreach ($params as $key => $value) {
+            $normalized[(string) $key] = $value;
+        }
+
+        return $normalized;
     }
 
     /**
@@ -274,12 +291,11 @@ class ConsoleCollector extends BaseCollector
         $units = ['B', 'KB', 'MB', 'GB', 'TB'];
 
         $bytes = max($bytes, 0);
-        $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
-        $pow = min($pow, count($units) - 1);
+        $pow = (int) floor(($bytes ? log($bytes) : 0) / log(1024));
+        $pow = (int) min($pow, count($units) - 1);
 
         $bytes /= pow(1024, $pow);
 
         return round($bytes, $precision) . ' ' . $units[$pow];
     }
 }
-
