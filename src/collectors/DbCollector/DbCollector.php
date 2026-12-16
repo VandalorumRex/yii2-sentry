@@ -435,7 +435,7 @@ class DbCollector extends BaseCollector
      */
     protected function getQueryType(string $sql): string
     {
-        preg_match('/^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|SHOW|SET|EXEC|EXPLAIN|BEGIN|COMMIT|ROLLBACK|CALL|WITH)/i', trim($sql), $matches);
+        preg_match('/^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|SHOW|SET|EXEC|EXPLAIN|BEGIN|COMMIT|ROLLBACK|CALL|WITH)/i', trim($sql, " \n\r\t\v\x00"), $matches);
 
         return isset($matches[1]) ? strtoupper($matches[1]) : 'UNKNOWN';
     }
