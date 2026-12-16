@@ -137,12 +137,15 @@ class ConsoleCollector extends BaseCollector
             // Update transaction name with specific command
             $this->transaction->setName($commandName);
 
+            $request = Yii::$app->request;
+            $params = $request instanceof \yii\console\Request ? $request->getParams() : [];
+
             $this->commandData = [
                 'command' => $controller->id,
                 'action' => $action->id,
                 'route' => $shortName,
                 'class' => get_class($controller),
-                'params' => Yii::$app->request->getParams(),
+                'params' => $params,
                 'start_time' => $this->commandStartTime,
             ];
 
@@ -150,7 +153,7 @@ class ConsoleCollector extends BaseCollector
                 'command' => $shortName,
                 'action' => $action->id,
                 'controller' => get_class($controller),
-                'params' => $this->sanitizeParams(Yii::$app->request->getParams()),
+                'params' => $this->sanitizeParams($params),
             ]);
 
             $this->addBreadcrumb(
@@ -272,8 +275,8 @@ class ConsoleCollector extends BaseCollector
         $units = ['B', 'KB', 'MB', 'GB', 'TB'];
 
         $bytes = max($bytes, 0);
-        $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
-        $pow = min($pow, count($units) - 1);
+        $pow = (int) floor(($bytes ? log($bytes) : 0) / log(1024));
+        $pow = (int) min($pow, count($units) - 1);
 
         $bytes /= pow(1024, $pow);
 

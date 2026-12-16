@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace pekopt\yii2sentry\tests;
 
-use pekopt\yii2sentry\collectors\BaseCollector;
 use PHPUnit\Framework\TestCase;
 use Sentry\Breadcrumb;
 
@@ -59,28 +58,8 @@ final class BaseCollectorTest extends TestCase
         self::assertSame('SentryCollector', $sentry->breadcrumbs[0]['logCategory']);
     }
 
-    /**
-     * @return object
-     */
-    private function createCollector()
+    private function createCollector(): TestableBaseCollector
     {
-        return new class extends BaseCollector {
-            public function attachForTest(RecordingSentryComponent $sentryComponent): bool
-            {
-                return $this->attach($sentryComponent);
-            }
-
-            /**
-             * @param array<string, mixed> $data
-             */
-            public function addBreadcrumbForTest(
-                string $message,
-                array $data = [],
-                string $level = Breadcrumb::LEVEL_INFO,
-                string $category = 'default'
-            ): bool {
-                return $this->addBreadcrumb($message, $data, $level, $category);
-            }
-        };
+        return new TestableBaseCollector();
     }
 }
