@@ -205,6 +205,29 @@ final class SentryComponentTest extends TestCase
         $component->initCollector([]);
     }
 
+    public function testAddBreadcrumbAcceptsNullArgumentsLike10(): void
+    {
+        $component = new SentryComponent();
+
+        // 1.0.x had untyped parameters; app code passes values that can be null.
+        self::assertTrue($component->addBreadcrumb(null));
+        self::assertTrue($component->addBreadcrumb('message', [], null, null, null));
+    }
+
+    public function testStartSpanAcceptsNullArgumentsLike10(): void
+    {
+        $client = ClientBuilder::create(['dsn' => null])->getClient();
+        SentrySdk::setCurrentHub(new Hub($client));
+        $transaction = SentrySdk::getCurrentHub()->startTransaction(new TransactionContext('test'));
+        SentrySdk::getCurrentHub()->setSpan($transaction);
+        $component = new SentryComponent();
+
+        $span = $component->startSpan('job', null);
+
+        self::assertNotNull($span);
+        self::assertSame('custom', $span->getOp());
+    }
+
     public function testInitCollectorAppliesConfigToCollector(): void
     {
         $component = new TestableSentryComponent();

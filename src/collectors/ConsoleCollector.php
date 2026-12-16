@@ -175,8 +175,9 @@ class ConsoleCollector extends BaseCollector
 
     /**
      * Finishes the command tracking and records the command duration
+     * @return void
      */
-    protected function finishCommandTracking(): void
+    protected function finishCommandTracking()
     {
         if (!$this->transaction) {
             return;

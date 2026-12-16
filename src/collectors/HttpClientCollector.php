@@ -104,8 +104,9 @@ class HttpClientCollector extends BaseCollector
      *
      * @param Request $request The HTTP request
      * @param Response|null $response The HTTP response (may be null on error)
+     * @return void
      */
-    protected function endRequestTimer(Request $request, ?Response $response = null): void
+    protected function endRequestTimer(Request $request, ?Response $response = null)
     {
         $hash = spl_object_id($request);
 
@@ -192,7 +193,7 @@ class HttpClientCollector extends BaseCollector
      * @param Request $request The HTTP request
      * @return string
      */
-    protected function getRequestUrl(Request $request): string
+    protected function getRequestUrl(Request $request)
     {
         try {
             return $request->getFullUrl();
@@ -257,7 +258,7 @@ class HttpClientCollector extends BaseCollector
      * @param array<array-key, mixed> $headers The HTTP headers
      * @return array<array-key, mixed>
      */
-    protected function sanitizeHeaders(array $headers): array
+    protected function sanitizeHeaders(array $headers)
     {
         $sensitiveHeaders = [
             'authorization',

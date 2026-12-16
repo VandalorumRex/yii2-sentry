@@ -166,7 +166,10 @@ class RequestCollector extends BaseCollector
         }
     }
 
-    protected function setUserContext(): void
+    /**
+     * @return void
+     */
+    protected function setUserContext()
     {
         $app = Yii::$app;
 
@@ -191,8 +194,9 @@ class RequestCollector extends BaseCollector
 
     /**
      * Collects information about the current request
+     * @return void
      */
-    protected function collectRequestData(): void
+    protected function collectRequestData()
     {
         $app = Yii::$app;
 
@@ -251,8 +255,9 @@ class RequestCollector extends BaseCollector
      * Collects information about the current controller action
      *
      * @param ActionEvent $event The event
+     * @return void
      */
-    protected function collectActionData(ActionEvent $event): void
+    protected function collectActionData(ActionEvent $event)
     {
         $controller = $event->sender;
         $action = $event->action;
@@ -295,8 +300,9 @@ class RequestCollector extends BaseCollector
      * Collects information about the response
      *
      * @param Event $event The event
+     * @return void
      */
-    protected function collectResponseData(Event $event): void
+    protected function collectResponseData(Event $event)
     {
         $response = $event->sender;
 
@@ -352,8 +358,9 @@ class RequestCollector extends BaseCollector
 
     /**
      * Finishes the request tracking and records the request duration
+     * @return void
      */
-    protected function finishRequestTracking(): void
+    protected function finishRequestTracking()
     {
         $duration = microtime(true) - $this->requestStartTime;
         $this->requestData['duration'] = round($duration * 1000, 2); // Convert to milliseconds

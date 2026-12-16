@@ -97,7 +97,7 @@ class LogTarget extends Target
         }
 
         // Skip message if the message matches an excluded pattern
-        if ($this->isMessageExcluded($text)) {
+        if ($this->isLogMessageExcluded($text)) {
             return;
         }
 
@@ -269,16 +269,15 @@ class LogTarget extends Target
     }
 
     /**
-     * Checks if a message matches an excluded pattern
+     * Checks if a log message (string, Throwable or any other payload) matches an excluded pattern.
+     * A Throwable is checked by its message and by its string form (class, message, trace), which is
+     * what 1.0.x matched, so patterns that name the exception class keep working.
      *
      * @param mixed $message The log message
-     * @return bool
      */
-    protected function isMessageExcluded($message): bool
+    protected function isLogMessageExcluded($message): bool
     {
         if ($message instanceof Throwable) {
-            // Match the message alone and the exception as a string (class, message, trace). 1.0.x
-            // matched the string form, so patterns that name the exception class must keep working.
             $texts = [$message->getMessage(), (string) $message];
         } elseif (is_string($message)) {
             $texts = [$message];
@@ -286,14 +285,26 @@ class LogTarget extends Target
             $texts = [print_r($message, true)];
         }
 
-        foreach ($this->exceptMessages as $pattern => $excluded) {
-            if (!$excluded) {
-                continue;
+        foreach ($texts as $text) {
+            if ($this->isMessageExcluded($text)) {
+                return true;
             }
-            foreach ($texts as $text) {
-                if (preg_match($pattern, $text)) {
-                    return true;
-                }
+        }
+
+        return false;
+    }
+
+    /**
+     * Checks if a message matches an excluded pattern
+     *
+     * @param string $message The log message as text
+     * @return bool
+     */
+    protected function isMessageExcluded(string $message): bool
+    {
+        foreach ($this->exceptMessages as $pattern => $excluded) {
+            if ($excluded && preg_match($pattern, $message)) {
+                return true;
             }
         }
 

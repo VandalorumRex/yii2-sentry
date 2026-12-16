@@ -41,7 +41,7 @@ final class TestableLogTarget extends LogTarget
      */
     public function isMessageExcludedForTest($message): bool
     {
-        return $this->isMessageExcluded($message);
+        return $this->isLogMessageExcluded($message);
     }
 
     public function getLevelNameForTest(int $level): Severity

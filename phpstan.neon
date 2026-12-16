@@ -7,3 +7,5 @@ parameters:
         - src
         - tests
     tmpDir: runtime/phpstan
+    excludePaths:
+        - tests/Fixtures

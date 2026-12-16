@@ -84,8 +84,9 @@ class SentryComponent extends Component implements BootstrapInterface
 
     /**
      * {@inheritdoc}
+     * @return void
      */
-    public function bootstrap($app): void
+    public function bootstrap($app)
     {
         if (!$this->initSentrySdk()) {
             return;
@@ -231,12 +232,17 @@ class SentryComponent extends Component implements BootstrapInterface
      * @param array<string, mixed> $data
      */
     public function addBreadcrumb(
-        string $message,
+        ?string $message,
         array $data = [],
-        string $level = Breadcrumb::LEVEL_INFO,
-        string $category = 'default',
-        string $logCategory = 'sentry'
+        ?string $level = Breadcrumb::LEVEL_INFO,
+        ?string $category = 'default',
+        ?string $logCategory = 'sentry'
     ): bool {
+        // 1.0.x accepted untyped values here; keep null working (it used to mean "default").
+        $level = $level ?? Breadcrumb::LEVEL_INFO;
+        $category = $category ?? 'default';
+        $logCategory = $logCategory ?? 'sentry';
+
         try {
             $hub = SentrySdk::getCurrentHub();
 
@@ -284,8 +290,10 @@ class SentryComponent extends Component implements BootstrapInterface
     /**
      * @param array<string, mixed> $data
      */
-    public function startSpan(string $name, string $op = 'custom', array $data = []): ?Span
+    public function startSpan(?string $name, ?string $op = 'custom', array $data = []): ?Span
     {
+        $op = $op ?? SpanOpEnum::CUSTOM;
+
         try {
             $hub = SentrySdk::getCurrentHub();
             $parentSpan = $hub->getSpan();

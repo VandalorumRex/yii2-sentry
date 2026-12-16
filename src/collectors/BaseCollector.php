@@ -27,10 +27,10 @@ abstract class BaseCollector extends Component implements CollectorInterface
      * @param array<string, mixed> $data
      */
     protected function addBreadcrumb(
-        string $message,
+        ?string $message,
         array $data = [],
-        string $level = Breadcrumb::LEVEL_INFO,
-        string $category = 'default'
+        ?string $level = Breadcrumb::LEVEL_INFO,
+        ?string $category = 'default'
     ): bool {
         return $this->sentryComponent->addBreadcrumb($message, $data, $level, $category, $this->logCategory);
     }
