@@ -289,7 +289,7 @@ class SentryComponent extends Component implements BootstrapInterface
             $parentSpan = $hub->getSpan();
 
             if ($parentSpan === null) {
-                Yii::error("Failed to create span: parent span not found", $this->logCategory ?? 'sentry');
+                Yii::error("Failed to create span: parent span not found", $this->logCategory);
 
                 return null;
             }
@@ -313,11 +313,11 @@ class SentryComponent extends Component implements BootstrapInterface
                 $scope->setSpan($span);
             });
 
-            Yii::debug("Started span: {$name} ({$op}) [ID: {$spanId}]", $this->logCategory ?? 'sentry');
+            Yii::debug("Started span: {$name} ({$op}) [ID: {$spanId}]", $this->logCategory);
 
             return $span;
         } catch (\Throwable $e) {
-            Yii::error("Failed to create span: " . $e->getMessage(), $this->logCategory ?? 'sentry');
+            Yii::error("Failed to create span: " . $e->getMessage(), $this->logCategory);
             return null;
         }
     }
@@ -358,12 +358,12 @@ class SentryComponent extends Component implements BootstrapInterface
                 // Clean up
                 unset($this->parentSpans[$spanId]);
 
-                Yii::debug("Finished span [ID: {$spanId}] and restored parent span", $this->logCategory ?? 'sentry');
+                Yii::debug("Finished span [ID: {$spanId}] and restored parent span", $this->logCategory);
             } else {
-                Yii::debug("Finished span [ID: {$spanId}] (no parent to restore)", $this->logCategory ?? 'sentry');
+                Yii::debug("Finished span [ID: {$spanId}] (no parent to restore)", $this->logCategory);
             }
         } catch (\Throwable $e) {
-            Yii::error("Failed to finish span: " . $e->getMessage(), $this->logCategory ?? 'sentry');
+            Yii::error("Failed to finish span: " . $e->getMessage(), $this->logCategory);
         }
     }
 
