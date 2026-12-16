@@ -234,7 +234,9 @@ class DbCollector extends BaseCollector
 
         if (!isset($this->activeSpans[$uniqueToken]) || !isset($this->queryStartInfo[$uniqueToken])) {
             // This should not happen if span was created - log as error
-            $stackInfo = isset($this->tokenStacks[$stackKey]) ? 'stack exists with ' . count($this->tokenStacks[$stackKey]) . ' items' : 'no stack';
+            $stackInfo = isset($this->tokenStacks[$stackKey])
+                ? 'stack exists with ' . count($this->tokenStacks[$stackKey]) . ' items'
+                : 'no stack';
             $spanExists = isset($this->activeSpans[$uniqueToken]) ? 'yes' : 'no';
             $infoExists = isset($this->queryStartInfo[$uniqueToken]) ? 'yes' : 'no';
 
@@ -351,7 +353,9 @@ class DbCollector extends BaseCollector
 
         if (!isset($this->activeSpans[$uniqueToken]) || !isset($this->queryStartInfo[$uniqueToken])) {
             // This should not happen if span was created - log as error
-            $stackInfo = isset($this->tokenStacks[$token]) ? 'stack exists with ' . count($this->tokenStacks[$token]) . ' items' : 'no stack';
+            $stackInfo = isset($this->tokenStacks[$token])
+                ? 'stack exists with ' . count($this->tokenStacks[$token]) . ' items'
+                : 'no stack';
             $spanExists = isset($this->activeSpans[$uniqueToken]) ? 'yes' : 'no';
             $infoExists = isset($this->queryStartInfo[$uniqueToken]) ? 'yes' : 'no';
 
@@ -403,7 +407,10 @@ class DbCollector extends BaseCollector
             'db.query'
         );
 
-        Yii::debug("DB Span completed: {$type} in " . round($duration, 2) . "ms [Token: {$uniqueToken}]", $this->logCategory);
+        Yii::debug(
+            "DB Span completed: {$type} in " . round($duration, 2) . "ms [Token: {$uniqueToken}]",
+            $this->logCategory
+        );
 
         // Clean up
         unset($this->activeSpans[$uniqueToken]);
@@ -435,7 +442,10 @@ class DbCollector extends BaseCollector
      */
     protected function getQueryType(string $sql): string
     {
-        preg_match('/^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|SHOW|SET|EXEC|EXPLAIN|BEGIN|COMMIT|ROLLBACK|CALL|WITH)/i', trim($sql, " \n\r\t\v\x00"), $matches);
+        $pattern = '/^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|SHOW|SET|EXEC|'
+            . 'EXPLAIN|BEGIN|COMMIT|ROLLBACK|CALL|WITH)/i';
+
+        preg_match($pattern, trim($sql, " \n\r\t\v\x00"), $matches);
 
         return isset($matches[1]) ? strtoupper($matches[1]) : 'UNKNOWN';
     }
