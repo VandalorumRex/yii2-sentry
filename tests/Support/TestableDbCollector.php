@@ -23,4 +23,9 @@ final class TestableDbCollector extends DbCollector
     {
         return $this->getQueryType($sql);
     }
+
+    public function getQueryTypeFromCategoryForTest(string $category): string
+    {
+        return $this->getQueryTypeFromCategory($category);
+    }
 }
