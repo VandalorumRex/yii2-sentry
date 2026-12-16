@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace pekopt\yii2sentry\tests;
 
 use pekopt\yii2sentry\collectors\LogCollector\LogTarget;
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Sentry\Event;
 use Sentry\Severity;
@@ -17,7 +16,9 @@ use Sentry\Transport\TransportInterface;
 
 use function Sentry\init;
 
-#[CoversClass(LogTarget::class)]
+/**
+ * @covers \pekopt\yii2sentry\collectors\LogCollector\LogTarget
+ */
 final class LogTargetTest extends TestCase
 {
     private HubInterface $previousHub;
