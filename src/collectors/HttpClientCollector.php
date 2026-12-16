@@ -122,6 +122,12 @@ class HttpClientCollector extends BaseCollector
 
         $method = $request->getMethod();
 
+        // A request that failed inside batchSend() still fires afterSend, with a Response that has no
+        // status line. Treat it like no response at all instead of letting getStatusCode() throw.
+        if ($response !== null && !$response->getHeaders()->has('http-code')) {
+            $response = null;
+        }
+
         // Get status code if response is available
         $statusCode = $response !== null ? $response->getStatusCode() : 0;
 

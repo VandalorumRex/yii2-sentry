@@ -124,6 +124,22 @@ final class HttpClientCollectorTest extends TestCase
         self::assertSame(Breadcrumb::LEVEL_ERROR, $this->sentry->breadcrumbs[0]['level']);
     }
 
+    public function testResponseWithoutStatusLineIsTreatedAsFailedRequest(): void
+    {
+        // CurlTransport::batchSend() builds a Response with no headers for a request that failed
+        // (refused connection, DNS error, timeout) and still fires afterSend.
+        $collector = $this->createCollector();
+        $request = $this->createRequest('https://example.com/down', 'GET');
+
+        $collector->startRequestTimerForTest($request);
+        $collector->endRequestTimerForTest($request, new Response());
+
+        self::assertCount(1, $this->sentry->finishedSpans);
+        self::assertSame(0, $this->sentry->finishedSpans[0]['data']['status_code']);
+        self::assertSame('unknown_error', (string) $this->sentry->finishedSpans[0]['status']);
+        self::assertSame('HTTP GET https://example.com/down (ERROR)', $this->sentry->breadcrumbs[0]['message']);
+    }
+
     public function testAttachTracksEventsUsingRequestEventPayload(): void
     {
         $collector = $this->createCollector();
