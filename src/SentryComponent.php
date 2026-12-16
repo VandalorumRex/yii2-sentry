@@ -170,8 +170,10 @@ class SentryComponent extends Component implements BootstrapInterface
             throw new \InvalidArgumentException('Collector config must contain a class string.');
         }
 
-        /** @var class-string<mixed> $class */
-        $collector = Yii::createObject($class, array_diff_key($config, ['class' => true]));
+        // Pass the whole config so its keys become collector properties. createObject($class, $params)
+        // would hand them to the constructor as arguments, where BaseObject drops them.
+        /** @var array{class: class-string} $config */
+        $collector = Yii::createObject($config);
         if (!$collector instanceof CollectorInterface) {
             throw new \InvalidArgumentException('Collector must implement ' . CollectorInterface::class);
         }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace pekopt\yii2sentry\tests;
 
 use pekopt\yii2sentry\collectors\CollectorInterface;
+use pekopt\yii2sentry\collectors\HttpClientCollector;
+use pekopt\yii2sentry\collectors\LogCollector\LogCollector;
 use pekopt\yii2sentry\enum\CollectorsEnum;
 use pekopt\yii2sentry\SentryComponent;
 use PHPUnit\Framework\TestCase;
@@ -15,6 +17,8 @@ use Sentry\State\HubInterface;
 use Sentry\State\Scope;
 use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\TransactionContext;
+use yii\base\Event;
+use yii\console\Application as ConsoleApplication;
 
 /**
  * @covers \pekopt\yii2sentry\SentryComponent
@@ -176,6 +180,45 @@ final class SentryComponentTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Collector config must contain a class string.');
         $component->initCollector([]);
+    }
+
+    public function testInitCollectorAppliesConfigToCollector(): void
+    {
+        $component = new TestableSentryComponent();
+
+        try {
+            $component->initCollector([
+                'class' => HttpClientCollector::class,
+                'urlMaskPatterns' => ['/secret/' => '***'],
+                'logCategory' => 'custom-category',
+            ]);
+
+            $collector = end($component->collectorsList);
+            self::assertInstanceOf(HttpClientCollector::class, $collector);
+            self::assertSame(['/secret/' => '***'], $collector->urlMaskPatterns);
+            self::assertSame('custom-category', $collector->logCategory);
+        } finally {
+            Event::offAll();
+        }
+    }
+
+    public function testBootstrapWithDefaultCollectorsAttachesLogCollector(): void
+    {
+        $app = new ConsoleApplication(['id' => 'sentry-test', 'basePath' => sys_get_temp_dir()]);
+        $component = new SentryComponent([
+            'dsn' => 'http://public@example.com/1',
+            'options' => ['transport' => new RecordingTransport(), 'default_integrations' => false],
+        ]);
+
+        try {
+            $component->bootstrap($app);
+
+            $classes = array_map('get_class', $component->collectorsList);
+            self::assertContains(LogCollector::class, $classes);
+        } finally {
+            Event::offAll();
+            \Yii::$app = null;
+        }
     }
 
     /**
