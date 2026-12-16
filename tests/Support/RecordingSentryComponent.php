@@ -43,8 +43,13 @@ final class RecordingSentryComponent extends SentryComponent
         ];
     }
 
-    public function addBreadcrumb($message, array $data = [], $level = Breadcrumb::LEVEL_INFO, $category = 'default', $logCategory = 'sentry'): bool
-    {
+    public function addBreadcrumb(
+        $message,
+        array $data = [],
+        $level = Breadcrumb::LEVEL_INFO,
+        $category = 'default',
+        $logCategory = 'sentry'
+    ): bool {
         $this->breadcrumbs[] = [
             'message' => $message,
             'data' => $data,

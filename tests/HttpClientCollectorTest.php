@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace pekopt\yii2sentry\tests;
 
-require_once __DIR__ . '/Support/RecordingSentryComponent.php';
-
 use pekopt\yii2sentry\collectors\HttpClientCollector;
-use pekopt\yii2sentry\SentryComponent;
 use PHPUnit\Framework\TestCase;
 use Sentry\Breadcrumb;
 use yii\httpclient\Request;
@@ -140,23 +137,5 @@ final class HttpClientCollectorTest extends TestCase
         $response->setHeaders([sprintf('HTTP/1.1 %d OK', $statusCode)]);
 
         return $response;
-    }
-}
-
-final class TestableHttpClientCollector extends HttpClientCollector
-{
-    public function setSentryComponentForTest(SentryComponent $sentryComponent): void
-    {
-        $this->sentryComponent = $sentryComponent;
-    }
-
-    public function startRequestTimerForTest(Request $request): void
-    {
-        $this->startRequestTimer($request);
-    }
-
-    public function endRequestTimerForTest(Request $request, $response = null): void
-    {
-        $this->endRequestTimer($request, $response);
     }
 }

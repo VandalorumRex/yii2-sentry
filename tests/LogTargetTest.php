@@ -6,13 +6,9 @@ namespace pekopt\yii2sentry\tests;
 
 use pekopt\yii2sentry\collectors\LogCollector\LogTarget;
 use PHPUnit\Framework\TestCase;
-use Sentry\Event;
 use Sentry\Severity;
 use Sentry\State\HubInterface;
 use Sentry\SentrySdk;
-use Sentry\Transport\Result;
-use Sentry\Transport\ResultStatus;
-use Sentry\Transport\TransportInterface;
 
 use function Sentry\init;
 
@@ -93,7 +89,8 @@ final class LogTargetTest extends TestCase
         self::assertMatchesRegularExpression(
             '/function\s+captureMessage\s*\(\s*string\s+\$message\s*,\s*\?Severity\s+\$level\s*=\s*null/',
             $source,
-            'captureMessage() must declare its $level parameter as "?Severity $level = null" to avoid PHP 8.4 deprecations.'
+            'captureMessage() must declare its $level parameter as "?Severity $level = null" ' .
+            'to avoid PHP 8.4 deprecations.'
         );
     }
 
@@ -105,23 +102,5 @@ final class LogTargetTest extends TestCase
                 $this->captureMessage($message, $level, $options);
             }
         };
-    }
-}
-
-final class RecordingTransport implements TransportInterface
-{
-    /** @var Event[] */
-    public array $events = [];
-
-    public function send(Event $event): Result
-    {
-        $this->events[] = $event;
-
-        return new Result(ResultStatus::success(), $event);
-    }
-
-    public function close(?int $timeout = null): Result
-    {
-        return new Result(ResultStatus::success());
     }
 }
