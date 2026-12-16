@@ -11,16 +11,29 @@ use Sentry\Tracing\SpanStatus;
 
 final class RecordingSentryComponent extends SentryComponent
 {
-    /** @var array<int, array{name: string, op: mixed, data: array, span: Span}> */
+    /** @var array<int, array{name: string, op: mixed, data: array<string, mixed>, span: Span}> */
     public array $startedSpans = [];
 
-    /** @var array<int, array{span: Span, data: array, status: ?SpanStatus}> */
+    /** @var array<int, array{span: Span, data: array<string, mixed>, status: ?SpanStatus}> */
     public array $finishedSpans = [];
 
-    /** @var array<int, array{message: mixed, data: array, level: mixed, category: mixed, logCategory: mixed}> */
+    /**
+     * @var array<int, array{
+     *     message: mixed,
+     *     data: array<string, mixed>,
+     *     level: mixed,
+     *     category: mixed,
+     *     logCategory: mixed
+     * }>
+     */
     public array $breadcrumbs = [];
 
-    public function startSpan($name, $op = 'custom', array $data = []): ?Span
+    /**
+     * @param string $name
+     * @param mixed $op
+     * @param array<string, mixed> $data
+     */
+    public function startSpan($name, $op = 'custom', array $data = []): Span
     {
         $span = new Span();
 
@@ -34,6 +47,9 @@ final class RecordingSentryComponent extends SentryComponent
         return $span;
     }
 
+    /**
+     * @param array<string, mixed> $finalData
+     */
     public function finishSpan(Span $span, array $finalData = [], ?SpanStatus $status = null): void
     {
         $this->finishedSpans[] = [
@@ -43,6 +59,13 @@ final class RecordingSentryComponent extends SentryComponent
         ];
     }
 
+    /**
+     * @param mixed $message
+     * @param array<string, mixed> $data
+     * @param mixed $level
+     * @param mixed $category
+     * @param mixed $logCategory
+     */
     public function addBreadcrumb(
         $message,
         array $data = [],
