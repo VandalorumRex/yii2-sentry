@@ -277,14 +277,23 @@ class LogTarget extends Target
     protected function isMessageExcluded($message): bool
     {
         if ($message instanceof Throwable) {
-            $message = $message->getMessage();
-        } elseif (!is_string($message)) {
-            $message = print_r($message, true);
+            // Match the message alone and the exception as a string (class, message, trace). 1.0.x
+            // matched the string form, so patterns that name the exception class must keep working.
+            $texts = [$message->getMessage(), (string) $message];
+        } elseif (is_string($message)) {
+            $texts = [$message];
+        } else {
+            $texts = [print_r($message, true)];
         }
 
         foreach ($this->exceptMessages as $pattern => $excluded) {
-            if ($excluded && preg_match($pattern, $message)) {
-                return true;
+            if (!$excluded) {
+                continue;
+            }
+            foreach ($texts as $text) {
+                if (preg_match($pattern, $text)) {
+                    return true;
+                }
             }
         }
 

@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Sentry\Severity;
 use Sentry\State\HubInterface;
 use Sentry\SentrySdk;
+use yii\web\NotFoundHttpException;
 
 use function Sentry\init;
 
@@ -203,6 +204,17 @@ final class LogTargetTest extends TestCase
         $target->setExceptMessagesForTest(['/not found/i' => true]);
 
         self::assertTrue($target->isMessageExcludedForTest(new \RuntimeException('Page not found')));
+    }
+
+    public function testIsMessageExcludedMatchesThrowableClassName(): void
+    {
+        // Before 1.1 the exception was matched as a string (class, message and trace), so
+        // configs exclude exceptions by class name. That must keep working.
+        $target = $this->createLogTarget();
+        $target->setExceptMessagesForTest(['/NotFoundHttpException/' => true]);
+
+        self::assertTrue($target->isMessageExcludedForTest(new NotFoundHttpException('Missing item')));
+        self::assertFalse($target->isMessageExcludedForTest(new \RuntimeException('Missing item')));
     }
 
     public function testIsMessageExcludedConvertsNonStringValues(): void
