@@ -116,4 +116,3 @@ final class TestableConsoleCollector extends ConsoleCollector
         return $property->getValue($this);
     }
 }
-
